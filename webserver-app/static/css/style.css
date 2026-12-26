@@ -22,6 +22,8 @@ main:focus { outline: none; }
 /* Photos */
 .photo { aspect-ratio: 4 / 3; object-fit: cover; }
 .thumb { width: 4.5rem; height: 3.4rem; object-fit: cover; }
+.photo-card .card-footer { flex-wrap: wrap; }
+.badge { white-space: normal; }
 .photo-card .btn { position: relative; z-index: 2; }  /* above the link that covers the card */
 .photo-card .card:hover { border-color: var(--bs-primary); }
 .star .bi-star-fill, .star[aria-pressed="true"] .bi-star { display: none; }
