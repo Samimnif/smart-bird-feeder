@@ -1,11 +1,12 @@
 import os
-from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
+from flask import Flask, abort, render_template, request, redirect, url_for, flash, jsonify
 from werkzeug.utils import secure_filename
 import base64
 import datetime
 import uuid
 from sql_database import *
 from detection_worker import DetectionWorker
+import gallery
 
 app = Flask(__name__)
 
@@ -31,56 +32,43 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def get_photos():
+    return gallery.list_photos(UPLOAD_FOLDER, detections.get_results())
+
+
+def current_filters():
+    """The active filters, ready to be passed on in links."""
+    filters = {'species': request.args.get('species', ''), 'show': request.args.get('show', '')}
+    return {key: value for key, value in filters.items() if value}
+
+
 @app.route('/')
 def main_page():
-    return render_template('main.html', title="Home")
+    photos = get_photos()
+    today = datetime.date.today()
+    todays = [p for p in photos if p['time'].date() == today and p['result'] in ('bird', 'unsure')]
+    return render_template(
+        'main.html',
+        title="Live",
+        latest=photos[0] if photos else None,
+        recent=photos[1:9],
+        todays=todays,
+        todays_species=sorted(set().union(*map(gallery.species_in, todays))),
+        species_total=len(gallery.life_list(photos)),
+        battery=db.get_latest())
+
 
 @app.route('/stats')
 def stats_page():
-    files = [
-        datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(UPLOAD_FOLDER, f)))
-        for f in os.listdir(UPLOAD_FOLDER) if f.endswith('.jpeg')
-    ]
-    now = datetime.datetime.now()
+    selected = request.args.get('range', '7')
+    if selected not in gallery.RANGES:
+        selected = '7'
+    days = gallery.RANGES[selected][1]
+    stats = gallery.build_stats(get_photos(), days)
+    stats['charts']['battery'] = db.get_history(days)
+    return render_template('stats.html', title="Stats", stats=stats, ranges=gallery.RANGES,
+                           selected=selected, battery=db.get_latest())
 
-    # Calculate hourly stats for all-time
-    hourly_stats_all_time = [0] * 24
-    for file_time in files:
-        hourly_stats_all_time[file_time.hour] += 1
-
-    # Calculate weekly stats for all-time
-    weekly_stats_all_time = [0] * 7  # Monday = 0, Sunday = 6
-    for file_time in files:
-        weekly_stats_all_time[file_time.weekday()] += 1
-
-    # Filter files for the past day
-    past_day_files = [f for f in files if (now - f).days == 0]
-    hourly_stats_past_day = [0] * 24
-    for file_time in past_day_files:
-        hourly_stats_past_day[file_time.hour] += 1
-
-    # Filter files for the past week
-    past_week_files = [f for f in files if (now - f).days < 7]
-    daily_stats_past_week = [0] * 7  # Monday = 0, Sunday = 6
-    for file_time in past_week_files:
-        daily_stats_past_week[file_time.weekday()] += 1
-
-    voltages_24h = db.get_voltages_last_24_hours()
-    voltages_7d = db.get_voltages_last_7_days()
-    print(voltages_7d)
-
-    return render_template(
-        'stats.html', 
-        title="Stats",
-        hourly_stats_all_time=hourly_stats_all_time,
-        weekly_stats_all_time=weekly_stats_all_time,
-        hourly_stats_past_day=hourly_stats_past_day,
-        daily_stats_past_week=daily_stats_past_week,
-        voltages_24h=voltages_24h,
-        voltages_7d=voltages_7d,
-        species_counts=detections.get_species_counts(),
-        result_counts=detections.get_result_counts()
-    ) 
 
 @app.route('/upload_voltage', methods=['POST'])
 def upload_voltage():
@@ -97,62 +85,67 @@ def upload_voltage():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-# @app.route('/history')
-# def history_page():
-#     '''for i in os.listdir("./static/uploads/"):
-#         print(i)
-#     jpeg_files = [f for f in os.listdir(UPLOAD_FOLDER) if f.endswith('.jpeg')]
-#     return render_template('history.html', title="History", jpeg_files=jpeg_files)'''
-#     print("Current Working Directory:", os.getcwd())
-#     files = [
-#         {
-#             'name': f,
-#             'timestamp': datetime.datetime.fromtimestamp(os.path.getmtime(os.path.join(UPLOAD_FOLDER, f))).strftime("%Y-%m-%d %H:%M:%S")
-#         }
-#         for f in os.listdir(UPLOAD_FOLDER) if f.endswith('.jpeg')
-#     ]
-#     # Sort by modification time (newest first)
-#     files = sorted(files, key=lambda x: x['timestamp'], reverse=True)
-#     return render_template('history.html', title="History", files=files)
-
 @app.route('/history')
 def history():
-    page = int(request.args.get('page', 1))
-    per_page = 99
-    species = request.args.get('species', '')
-    results = detections.get_results()
-    files = []
-
-    for filename in sorted(os.listdir(UPLOAD_FOLDER), reverse=True):
-        if filename.endswith(".jpeg") or filename.endswith(".png"):
-            result = results.get(filename)
-            if species and not (result and result['result'] == 'bird' and
-                                any(s['species'] == species for s in result['sightings'])):
-                continue
-            path = os.path.join(UPLOAD_FOLDER, filename)
-            timestamp = datetime.datetime.fromtimestamp(os.path.getctime(path)).strftime('%Y-%m-%d %H:%M:%S')
-            files.append({'name': filename, 'timestamp': timestamp, 'detection': result})
-
-    total = len(files)
+    per_page = 48
+    filters = current_filters()
+    everything = get_photos()
+    photos = gallery.filter_photos(everything, **filters)
+    total_pages = max(1, -(-len(photos) // per_page))  # round up
+    page = min(max(1, request.args.get('page', 1, type=int)), total_pages)
     start = (page - 1) * per_page
-    end = start + per_page
-    has_next = end < total
+    # First, last and the pages around the current one
+    page_links = sorted({1, total_pages, *range(max(1, page - 2), min(total_pages, page + 2) + 1)})
+    return render_template(
+        'history.html', title="History",
+        photos=photos[start:start + per_page], count=len(photos),
+        page=page, total_pages=total_pages, page_links=page_links, filters=filters,
+        species_list=sorted(b['species'] for b in gallery.life_list(everything)),
+        show_filters=gallery.SHOW_FILTERS)
 
-    total_pages = max(1, -(-total // per_page))  # round up
 
-    return render_template('history.html', files=files[start:end], page=page, has_next=has_next, total=total_pages,
-                           species=species,
-                           species_list=sorted(name for name, _ in detections.get_species_counts()))
+@app.route('/photo/<filename>')
+def photo_page(filename):
+    filters = current_filters()
+    photos = gallery.filter_photos(get_photos(), **filters)
+    index = next((i for i, p in enumerate(photos) if p['name'] == filename), None)
+    if index is None:
+        abort(404)
+    return render_template(
+        'photo.html', title="Photo", photo=photos[index],
+        newer=photos[index - 1] if index > 0 else None,
+        older=photos[index + 1] if index + 1 < len(photos) else None,
+        position=index + 1, count=len(photos), filters=filters)
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return render_template('404.html', title="Not found"), 404
+
 
 @app.route('/delete/<filename>', methods=['DELETE'])
 def delete_file(filename):
+    if not gallery.is_photo_name(filename):
+        return jsonify({'success': False, 'error': 'Not a photo'}), 400
     try:
-        os.remove(os.path.join(UPLOAD_FOLDER, filename))
+        gallery.trash_photo(UPLOAD_FOLDER, filename)
         detections.delete_result(filename)
         return jsonify({'success': True})
     except Exception as e:
         print(f"Error deleting file: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/restore/<filename>', methods=['POST'])
+def restore_file(filename):
+    if not gallery.is_photo_name(filename):
+        return jsonify({'success': False, 'error': 'Not a photo'}), 400
+    try:
+        gallery.restore_photo(UPLOAD_FOLDER, filename)
+        worker.wake()  # identify the bird again
+        return jsonify({'success': True})
+    except FileNotFoundError as e:
+        return jsonify({'success': False, 'error': str(e)}), 404
 
 
 @app.route('/upload', methods=['POST'])
@@ -215,6 +208,7 @@ def upload_gif():
 
 if __name__ == '__main__':
     DEBUG = True
+    gallery.empty_trash(UPLOAD_FOLDER)
     # In debug mode Flask runs this file twice; only the second process serves requests.
     if not DEBUG or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         worker.start()

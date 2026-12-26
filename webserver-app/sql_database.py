@@ -28,23 +28,27 @@ class VoltageDB:
             cursor.execute("INSERT INTO battery_voltage (voltage) VALUES (?)", (voltage,))
             conn.commit()
 
-    def get_voltages_last_24_hours(self) -> List[Tuple[float, str]]:
+    def get_latest(self) -> Tuple[float, int]:
+        """(voltage, unix time) of the newest reading, or None."""
         with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT voltage, timestamp FROM battery_voltage WHERE timestamp >= datetime('now', '-1 day') AND voltage < 5")
-            return cursor.fetchall()
+            return conn.execute(
+                "SELECT voltage, CAST(strftime('%s', timestamp) AS INTEGER) FROM battery_voltage "
+                "WHERE voltage < 5 ORDER BY timestamp DESC, id DESC LIMIT 1").fetchone()
 
-    def get_voltages_last_7_days(self) -> List[Tuple[float, str]]:
+    def get_history(self, days: int = None) -> List[Tuple[int, float]]:
+        """Average voltage per time slot as (unix time, voltage), oldest first."""
+        slot = 86400
+        if days:
+            slot = {1: 900, 7: 3600}.get(days, 6 * 3600)
         with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-            SELECT AVG(voltage) as avg_voltage, DATE(timestamp) as day
-            FROM battery_voltage
-            WHERE timestamp >= datetime('now', '-7 days')
-            GROUP BY day
-            ORDER BY day
-            """)
-            return cursor.fetchall()
+            return conn.execute("""
+                SELECT CAST(strftime('%s', timestamp) AS INTEGER) / ? * ? AS slot,
+                       ROUND(AVG(voltage), 3)
+                FROM battery_voltage
+                WHERE voltage < 5 AND timestamp >= datetime('now', ?)
+                GROUP BY slot
+                ORDER BY slot
+            """, (slot, slot, f"-{days or 36500} days")).fetchall()
 
 
 class DetectionDB:
@@ -116,18 +120,3 @@ class DetectionDB:
                     "species": species, "scientific_name": scientific_name,
                     "confidence": confidence})
             return results
-
-    def get_species_counts(self) -> List[Tuple[str, int]]:
-        """Number of photos per identified species, most common first."""
-        with self._connect() as conn:
-            return conn.execute("""
-                SELECT species, COUNT(DISTINCT filename) AS photos
-                FROM sighting JOIN photo_result USING (filename)
-                WHERE result = 'bird'
-                GROUP BY species
-                ORDER BY photos DESC, species
-            """).fetchall()
-
-    def get_result_counts(self) -> dict:
-        with self._connect() as conn:
-            return dict(conn.execute("SELECT result, COUNT(*) FROM photo_result GROUP BY result"))

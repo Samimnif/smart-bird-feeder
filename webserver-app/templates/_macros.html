@@ -1,0 +1,39 @@
+{# What was found in a photo, in words #}
+{% macro describe(photo) -%}
+  {%- if photo.result == 'bird' -%}{{ photo.sightings | map(attribute='species') | unique | join(', ') }}
+  {%- elif photo.result == 'unsure' and photo.sightings -%}Maybe {{ photo.sightings[0].species }}
+  {%- elif photo.result == 'unsure' -%}Unknown bird
+  {%- elif photo.result == 'no_bird' -%}No bird
+  {%- elif photo.result == 'error' -%}Unreadable photo
+  {%- else -%}Not checked yet{%- endif -%}
+{%- endmacro %}
+
+{% macro state_icon(photo) -%}
+  {% set names = {'bird': 'check', 'unsure': 'question', 'no_bird': 'none', 'error': 'alert'} %}
+  <span class="state state-{{ photo.result }}" aria-hidden="true"><svg class="icon"><use href="#i-{{ names.get(photo.result, 'clock') }}"/></svg></span>
+{%- endmacro %}
+
+{% macro confidence(photo) -%}
+  {% if photo.sightings %}{{ (photo.sightings[0].confidence * 100) | round | int }}% match{% endif %}
+{%- endmacro %}
+
+{% macro image(photo, lazy=true) -%}
+  <img src="{{ url_for('static', filename='uploads/' + photo.name) }}" alt="{{ describe(photo) }}, photographed {{ photo.time.strftime('%d %B %Y at %H:%M') }}" {% if lazy %}loading="lazy" decoding="async"{% endif %}>
+{%- endmacro %}
+
+{% macro card(photo, filters={}) %}
+<li class="photo-card" data-photo="{{ photo.name }}">
+  <a href="{{ url_for('photo_page', filename=photo.name, **filters) }}">
+    {{ image(photo) }}
+    <span class="card-name">{{ state_icon(photo) }}{{ describe(photo) }}</span>
+    <span class="card-meta">{{ photo.time.strftime('%d %b %Y, %H:%M') }}{% if photo.sightings %} · {{ confidence(photo) }}{% endif %}</span>
+  </a>
+  <button type="button" class="button danger icon-only" data-delete="{{ photo.name }}"
+    aria-label="Delete photo: {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}" title="Delete">
+    <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+</li>
+{% endmacro %}
+
+{% macro battery_status(battery) -%}
+  {% if battery %}{{ '%.2f' | format(battery[0]) }} V{% if battery[0] < 3.5 %} (low){% endif %}{% else %}No reading{% endif %}
+{%- endmacro %}

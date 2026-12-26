@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block content %}
+{% set next = older or newer %}
+<article data-photo="{{ photo.name }}" data-after-delete="{{ url_for('photo_page', filename=next.name, **filters) if next else url_for('history') }}">
+  <div class="photo-bar">
+    <a href="{{ url_for('history', **filters) }}">Back to history</a>
+    <span class="quiet-text">{{ position }} of {{ count }}{% if filters %} (filtered){% endif %}</span>
+  </div>
+
+  <div class="viewfinder large">{{ m.image(photo, lazy=false) }}</div>
+
+  <div class="photo-actions">
+    {% if newer %}<a class="button" id="newer" rel="prev" href="{{ url_for('photo_page', filename=newer.name, **filters) }}"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg>Newer</a>
+    {% else %}<span></span>{% endif %}
+    <button type="button" class="button danger" id="delete-photo" data-delete="{{ photo.name }}"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+    {% if older %}<a class="button" id="older" rel="next" href="{{ url_for('photo_page', filename=older.name, **filters) }}">Older<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></a>
+    {% else %}<span></span>{% endif %}
+  </div>
+
+  <div class="photo-info">
+    <div>
+      <h1>{{ m.describe(photo) }}</h1>
+      <p><time datetime="{{ photo.time.isoformat(timespec='seconds') }}">{{ photo.time.strftime('%A %d %B %Y, %H:%M') }}</time></p>
+      {% if photo.result == 'unsure' %}<p>There is probably a bird here, but the species is uncertain.</p>
+      {% elif photo.result == 'pending' %}<p>The feeder hasn't looked at this photo yet. Reload in a moment.</p>{% endif %}
+    </div>
+    {% if photo.sightings %}
+    <ul class="sightings">
+      {% for bird in photo.sightings %}
+      <li>
+        <strong>{{ bird.species }}</strong> <i lang="la">{{ bird.scientific_name }}</i>
+        <div class="match"><span style="width: {{ (bird.confidence * 100) | round }}%"></span></div>
+        <span class="quiet-text">{{ (bird.confidence * 100) | round | int }}% match{% if photo.result == 'bird' %} · <a href="{{ url_for('history', species=bird.species) }}">More photos of this species</a>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  <p class="quiet-text shortcuts">Keyboard: <kbd>←</kbd> newer, <kbd>→</kbd> older, <kbd>Delete</kbd> removes the photo.</p>
+</article>
+{% endblock %}

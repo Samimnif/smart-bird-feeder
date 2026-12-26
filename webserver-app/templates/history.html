@@ -1,103 +1,43 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block content %}
-<h1 class="display-4">Capture History</h1>
-<p class="lead">All Captured Photos</p>
+<h1>History</h1>
 
-<div class="mb-3">
-  <button class="btn btn-outline-danger" onclick="toggleDeleteButtons()">Edit</button>
-</div>
-
-{% if species_list %}
-<form method="get" class="mb-3" style="max-width: 20rem;">
-  <select name="species" class="form-select" aria-label="Filter by species" onchange="this.form.submit()">
-    <option value="">All photos</option>
-    {% for name in species_list %}
-    <option value="{{ name }}" {% if name == species %}selected{% endif %}>{{ name }}</option>
-    {% endfor %}
-  </select>
+<form method="get" class="filters" data-autosubmit>
+  <label>Species
+    <select name="species">
+      <option value="">All species</option>
+      {% for name in species_list %}<option {% if name == filters.species %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Show
+    <select name="show">
+      <option value="">All photos</option>
+      {% for value, (name, _) in show_filters.items() %}<option value="{{ value }}" {% if value == filters.show %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button class="button">Apply</button></noscript>
+  <p class="quiet-text"><span data-photo-count>{{ count }}</span> photo{{ '' if count == 1 else 's' }}{% if filters %} · <a href="{{ url_for('history') }}">Clear filters</a>{% endif %}</p>
 </form>
+
+{% if photos %}
+<ul class="photo-grid">{% for photo in photos %}{{ m.card(photo, filters) }}{% endfor %}</ul>
+{% else %}
+<div class="empty">
+  <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
+  <h2>No photos here</h2>
+  <p>{% if filters %}Nothing matches these filters.{% else %}Photos appear here once your camera sends one.{% endif %}</p>
+</div>
 {% endif %}
 
-<nav aria-label="...">
-  <ul class="pagination">
-    <li class="page-item {% if page == 1 %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page-1, species=species or none) }}">Previous</a>
-    </li>
-    {% for i in range(1, total+1)%}
-    <li class="page-item {% if i == page %}active{% endif %}"><a class="page-link"
-        href="{{ url_for('history', page=i, species=species or none) }}">{{ i }}</a></li>
-    {% endfor %}
-    <li class="page-item {% if not has_next %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page+1, species=species or none) }}">Next</a>
-    </li>
-  </ul>
-</nav>
-
-<div class="row" id="image-grid">
-  {% for file in files %}
-  <div class="col-md-4" id="card-{{ file.name }}">
-    <div class="card text-bg-light mb-3" style="max-width: 50rem;">
-      <img src="{{ url_for('static', filename='uploads/' + file.name) }}" class="card-img">
-      <div class="card-img-overlay "><!-- d-flex flex-column justify-content-end -->
-        <h5 class="card-title">Captured: {{ file.timestamp }}</h5>
-        {% if not file.detection %}
-        <span class="badge text-bg-light">Not checked yet</span>
-        {% elif file.detection.result == 'no_bird' %}
-        <span class="badge text-bg-secondary">No bird</span>
-        {% elif file.detection.result == 'error' %}
-        <span class="badge text-bg-danger">Could not read photo</span>
-        {% elif not file.detection.sightings %}
-        <span class="badge text-bg-warning">Unknown bird</span>
-        {% else %}
-        {% for bird in file.detection.sightings %}
-        {% if file.detection.result == 'bird' %}
-        <span class="badge text-bg-success" title="{{ bird.scientific_name }}">{{ bird.species }} {{ (bird.confidence * 100) | round | int }}%</span>
-        {% else %}
-        <span class="badge text-bg-warning" title="{{ bird.scientific_name }}">Maybe {{ bird.species }} {{ (bird.confidence * 100) | round | int }}%</span>
-        {% endif %}
-        {% endfor %}
-        {% endif %}
-        <button class="btn btn-danger btn-sm mt-2 delete-btn d-none"
-          onclick="deleteImage('{{ file.name }}')">Delete</button>
-      </div>
-    </div>
-  </div>
+{% if total_pages > 1 %}
+<nav class="pages" aria-label="Pages">
+  {% if page > 1 %}<a class="button" rel="prev" href="{{ url_for('history', page=page-1, **filters) }}">Newer</a>{% endif %}
+  {% for number in page_links %}
+  {% if not loop.first and number > loop.previtem + 1 %}<span aria-hidden="true">…</span>{% endif %}
+  <a class="button quiet" href="{{ url_for('history', page=number, **filters) }}" aria-label="Page {{ number }}" {% if number == page %}aria-current="page"{% endif %}>{{ number }}</a>
   {% endfor %}
-</div>
-
-<!-- <div class="d-flex justify-content-center mt-4">
-  {% if has_next %}
-  <a href="{{ url_for('history', page=page+1, species=species or none) }}" class="btn btn-primary">Next Page</a>
-  {% endif %}
-  {% if page > 1 %}
-  <a href="{{ url_for('history', page=page-1, species=species or none) }}" class="btn btn-secondary ms-2">Previous Page</a>
-  {% endif %}
-</div> -->
-
-<script>
-  function toggleDeleteButtons() {
-    const buttons = document.querySelectorAll('.delete-btn');
-    buttons.forEach(btn => {
-      btn.classList.toggle('d-none');
-    });
-  }
-
-
-  function deleteImage(filename) {
-    fetch(`/delete/${filename}`, {
-      method: 'DELETE'
-    })
-      .then(response => response.json())
-      .then(data => {
-        if (data.success) {
-          document.getElementById(`card-${filename}`).remove();
-        } else {
-          alert("Failed to delete: " + data.error);
-        }
-      })
-      .catch(err => {
-        alert("An error occurred: " + err);
-      });
-  }
-</script>
+  {% if page < total_pages %}<a class="button" rel="next" href="{{ url_for('history', page=page+1, **filters) }}">Older</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}

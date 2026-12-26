@@ -1,159 +1,76 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% macro panel(id, title, note, wide=false) %}
+<section class="panel {{ 'wide' if wide }}" aria-labelledby="{{ id }}-title">
+  <h2 id="{{ id }}-title">{{ title }}</h2>
+  <p class="quiet-text">{{ note }}</p>
+  <div class="chart" data-chart="{{ id }}"></div>
+</section>
+{% endmacro %}
 {% block content %}
-<h1 class="display-4">Stats</h1>
-<p class="lead">View image upload statistics.</p>
-<h2 class="h4 mt-4">Birds</h2>
-{% if species_counts %}
-<table class="table" style="max-width: 40rem;">
-  <thead><tr><th>Species</th><th class="text-end">Photos</th></tr></thead>
-  <tbody>
-    {% for name, photos in species_counts %}
-    <tr>
-      <td><a href="{{ url_for('history', species=name) }}">{{ name }}</a></td>
-      <td class="text-end">{{ photos }}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
+<div class="section-head">
+  <h1>Stats</h1>
+  <form method="get" data-autosubmit>
+    <fieldset class="range">
+      <legend class="visually-hidden">Time range</legend>
+      <div class="segments">
+        {% for value, (name, _) in ranges.items() %}
+        <label><input type="radio" name="range" value="{{ value }}" {% if value == selected %}checked{% endif %}><span>{{ name }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <noscript><button class="button">Apply</button></noscript>
+  </form>
+</div>
+
+<dl class="tiles">
+  <div><dt>Bird photos</dt><dd>{{ stats.visits }}</dd><dd class="quiet-text">of {{ stats.photos }} taken</dd></div>
+  <div><dt>Species</dt><dd>{{ stats.birds | length }}</dd><dd class="quiet-text">{% if stats.new_species %}New: {{ stats.new_species[:3] | join(', ') }}{% if stats.new_species | length > 3 %} and {{ stats.new_species | length - 3 }} more{% endif %}{% else %}identified{% endif %}</dd></div>
+  <div><dt>Busiest hour</dt><dd>{{ stats.peak or '–' }}</dd><dd class="quiet-text">{{ 'most bird photos' if stats.peak else 'no birds yet' }}</dd></div>
+  <div><dt>False triggers</dt><dd>{{ ((100 * stats.false_triggers / stats.checked) | round | int) ~ '%' if stats.checked else '–' }}</dd><dd class="quiet-text">{% if stats.false_triggers %}<a href="{{ url_for('history', show='no_bird') }}">{{ stats.false_triggers }} without a bird</a>{% else %}none found{% endif %}</dd></div>
+  <div><dt>Battery</dt><dd>{{ m.battery_status(battery) }}</dd><dd class="quiet-text">{% if battery %}<time data-ago="{{ battery[1] }}">last reading</time>{% else %}from the camera{% endif %}</dd></div>
+</dl>
+
+{% if stats.visits %}
+<div class="panels">
+  {{ panel('hours', 'When birds visit', 'Bird photos by hour of the day') }}
+  {{ panel('species', 'Most frequent visitors', 'Photos per identified species') }}
+  {{ panel('heatmap', 'Who visits when', 'Photos per species and hour, for up to 8 of the most frequent species', wide=true) }}
+  {{ panel('timeline', 'Activity over time', 'Bird photos per ' ~ stats.unit) }}
+  {{ panel('weekdays', 'Days of the week', 'Bird photos by weekday') }}
+  {{ panel('battery', 'Battery', 'Average voltage reported by the camera', wide=true) }}
+</div>
+
+<section aria-labelledby="life-title">
+  <h2 id="life-title">Life list</h2>
+  <p class="quiet-text">Every species identified in this period. Counts are photos, not individual birds.</p>
+  {% if stats.birds %}
+  <div class="table-scroll" tabindex="0" role="region" aria-labelledby="life-title">
+    <table>
+      <thead><tr><th scope="col">Species</th><th scope="col" class="number">Photos</th><th scope="col">First seen</th><th scope="col">Last seen</th></tr></thead>
+      <tbody>
+        {% for bird in stats.birds %}
+        <tr>
+          <th scope="row"><a class="life-bird" href="{{ url_for('history', species=bird.species) }}"><img src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy"><span>{{ bird.species }}<br><i lang="la">{{ bird.scientific_name }}</i></span></a></th>
+          <td class="number">{{ bird.photos }}</td>
+          <td>{{ bird.first.strftime('%d %b %Y') }}</td>
+          <td>{{ bird.last.strftime('%d %b %Y, %H:%M') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p>No species identified in this period.</p>{% endif %}
+</section>
 {% else %}
-<p>No birds identified yet.</p>
+<div class="empty">
+  <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
+  <h2>No birds in this period</h2>
+  <p>Choose a longer time range, or check back after the next visit.</p>
+</div>
+{% if stats.charts.battery %}<div class="panels">{{ panel('battery', 'Battery', 'Average voltage reported by the camera', wide=true) }}</div>{% endif %}
 {% endif %}
-<p class="text-body-secondary">Unsure: {{ result_counts.get('unsure', 0) }} photos, no bird: {{ result_counts.get('no_bird', 0) }} photos</p>
 
-<div class="row mt-4">
-  <!-- Battery Voltage Over Time (Last 24 Hours) -->
-  <div class="col-md-6">
-    <canvas id="batteryChart24h"></canvas>
-  </div>
-  <div class="col-md-6">
-    <canvas id="batteryChart7d"></canvas>
-  </div>
-</div>
-
-<div class="row">
-  <!-- All-Time Hourly Stats -->
-  <div class="col-md-6">
-    <canvas id="hourlyChartAllTime"></canvas>
-  </div>
-  <!-- All-Time Weekly Stats -->
-  <div class="col-md-6">
-    <canvas id="weeklyChartAllTime"></canvas>
-  </div>
-</div>
-
-<div class="row mt-4">
-  <!-- Past Day Hourly Stats -->
-  <div class="col-md-6">
-    <canvas id="hourlyChartPastDay"></canvas>
-  </div>
-  <!-- Past Week Daily Stats -->
-  <div class="col-md-6">
-    <canvas id="weeklyChartPastWeek"></canvas>
-  </div>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script>
-  // Data from Flask
-  const hourlyStatsAllTime = {{ hourly_stats_all_time | safe }};
-  const weeklyStatsAllTime = {{ weekly_stats_all_time | safe }};
-  const hourlyStatsPastDay = {{ hourly_stats_past_day | safe }};
-  const dailyStatsPastWeek = {{ daily_stats_past_week | safe }};
-  const voltages24h = {{ voltages_24h | tojson  }}; 
-  const voltages7d = {{ voltages_7d | tojson  }};//batteryChart7d
-
-  // Parse voltage data into labels and values
-  const voltageLabels = voltages24h.map(entry => new Date(entry[1]).toLocaleString());
-  const voltageValues = voltages24h.map(entry => entry[0]);
-  
-  console.log(voltages7d);
-  const voltageLabels7d = voltages7d.map(entry => new Date(entry[1]).toLocaleString());
-  const voltageValues7d = voltages7d.map(entry => entry[0]);
-
-
-  // Chart.js Configurations
-  const chartConfigs = [
-    {
-      elementId: 'hourlyChartAllTime',
-      label: 'Images Uploaded Per Hour (All-Time)',
-      labels: Array.from({ length: 24 }, (_, i) => i + ':00'),
-      data: hourlyStatsAllTime,
-      backgroundColor: 'rgba(75, 192, 192, 0.6)',
-      borderColor: 'rgba(75, 192, 192, 1)',
-    },
-    {
-      elementId: 'weeklyChartAllTime',
-      label: 'Images Uploaded Per Day (All-Time)',
-      labels: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-      data: weeklyStatsAllTime,
-      backgroundColor: 'rgba(153, 102, 255, 0.6)',
-      borderColor: 'rgba(153, 102, 255, 1)',
-    },
-    {
-      elementId: 'hourlyChartPastDay',
-      label: 'Images Uploaded Per Hour (Past Day)',
-      labels: Array.from({ length: 24 }, (_, i) => i + ':00'),
-      data: hourlyStatsPastDay,
-      backgroundColor: 'rgba(255, 159, 64, 0.6)',
-      borderColor: 'rgba(255, 159, 64, 1)',
-    },
-    {
-      elementId: 'weeklyChartPastWeek',
-      label: 'Images Uploaded Per Day (Past Week)',
-      labels: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
-      data: dailyStatsPastWeek,
-      backgroundColor: 'rgba(54, 162, 235, 0.6)',
-      borderColor: 'rgba(54, 162, 235, 1)',
-    },
-    {
-      elementId: 'batteryChart24h',
-      label: 'Battery Voltage (Last 24 Hours)',
-      labels: voltageLabels,
-      data: voltageValues,
-      backgroundColor: 'rgba(255, 99, 132, 0.2)',
-      borderColor: 'rgba(255, 99, 132, 1)',
-      type: 'line'
-    },
-    {
-      elementId: 'batteryChart7d',
-      label: 'Battery Voltage (Last 7 days)',
-      labels: voltageLabels7d,
-      data: voltageValues7d,
-      backgroundColor: 'rgba(255, 99, 132, 0.2)',
-      borderColor: 'rgba(255, 99, 132, 1)',
-      type: 'line'
-    }
-  ];
-
-  // Initialize Charts
-  chartConfigs.forEach(config => {
-    new Chart(document.getElementById(config.elementId), {
-      type: 'bar',
-      data: {
-        labels: config.labels,
-        datasets: [{
-          label: config.label,
-          data: config.data,
-          backgroundColor: config.backgroundColor,
-          borderColor: config.borderColor,
-          borderWidth: 1,
-          fill: config.type === 'line' ? false : true,
-          tension: config.type === 'line' ? 0.3 : 0,
-          pointRadius: config.type === 'line' ? 2 : 0
-        }]
-      },
-      options: {
-        responsive: true,
-        scales: {
-          y: {
-            beginAtZero: config.type === 'bar'
-          },
-          x: {
-            ticks: config.type === 'line' ? { maxTicksLimit: 12, autoSkip: true } : undefined
-          }
-        }
-      }
-    });
-  });
-</script>
+<script type="application/json" id="chart-data">{{ stats.charts | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
 {% endblock %}

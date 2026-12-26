@@ -1,30 +1,57 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block content %}
-  <h1 class="display-4">Welcome Back!</h1>
-  <p class="lead">Reload the page to check the most recent image from your smart feeder.</p>
-  <div class="card text-bg-light" style="max-width: 50rem;">
-    <img src="static/uploads/current/now.jpeg" class="card-img">
-    <div class="card-img-overlay">
-      <h5 class="card-title">Current View</h5>
-      <p class="card-text"><small id="timeCounter">Last updated 0 seconds ago</small></p>
+<div id="live" data-key="{{ latest.name ~ latest.result if latest else '' }}">
+  {% if latest %}
+  <article class="live" data-photo="{{ latest.name }}" data-after-delete="reload">
+    <a class="viewfinder" href="{{ url_for('photo_page', filename=latest.name) }}">{{ m.image(latest, lazy=false) }}</a>
+    <div class="readout">
+      <p class="quiet-text">Latest visit, <time data-ago="{{ latest.epoch | int }}">{{ latest.time.strftime('%d %b, %H:%M') }}</time></p>
+      <h1>{{ m.describe(latest) }}</h1>
+      {% if latest.sightings %}
+      <p><i lang="la">{{ latest.sightings[0].scientific_name }}</i></p>
+      <div class="match"><span style="width: {{ (latest.sightings[0].confidence * 100) | round }}%"></span></div>
+      <p class="quiet-text">{{ m.confidence(latest) }}</p>
+      {% endif %}
+      <div class="actions">
+        <a class="button primary" href="{{ url_for('photo_page', filename=latest.name) }}">View photo</a>
+        <button type="button" class="button danger" data-delete="{{ latest.name }}"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+      </div>
+      <dl class="facts">
+        <div><dt>Species so far</dt><dd>{{ species_total }}</dd></div>
+        <div><dt>Battery</dt><dd>{{ m.battery_status(battery) }}</dd></div>
+      </dl>
     </div>
+  </article>
+
+  <section aria-labelledby="today-title">
+    <h2 id="today-title">Today at the feeder</h2>
+    <p>
+      {% if todays %}{{ todays | length }} bird photo{{ '' if todays | length == 1 else 's' }}{% if todays_species %}: {{ todays_species | join(', ') }}{% endif %}
+      {% else %}No birds yet today.{% endif %}
+    </p>
+    <div class="day" aria-hidden="true">
+      <div class="day-track">
+        {% for p in todays %}
+        <a tabindex="-1" class="visit visit-{{ p.result }}" href="{{ url_for('photo_page', filename=p.name) }}" title="{{ p.time.strftime('%H:%M') }} {{ m.describe(p) }}" style="left: {{ (p.time.hour * 60 + p.time.minute) / 14.4 }}%"></a>
+        {% endfor %}
+      </div>
+      <div class="day-hours">{% for h in ['00', '06', '12', '18', '24'] %}<span>{{ h }}</span>{% endfor %}</div>
+    </div>
+  </section>
+
+  {% if recent %}
+  <section aria-labelledby="recent-title">
+    <div class="section-head"><h2 id="recent-title">Earlier visitors</h2><a href="{{ url_for('history') }}">All photos</a></div>
+    <ul class="photo-grid">{% for photo in recent %}{{ m.card(photo) }}{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% else %}
+  <div class="empty">
+    <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
+    <h1>Waiting for the first visitor</h1>
+    <p>Photos appear here as soon as your feeder camera sends one.</p>
   </div>
-
-  <script>
-    let startTime = new Date().getTime(); // Record the time when the page loads
-
-    function updateTime() {
-      let now = new Date().getTime(); // Get current time
-      let elapsed = Math.floor((now - startTime) / 1000); // Time in seconds since page load
-
-      let minutes = Math.floor(elapsed / 60); // Convert seconds to minutes
-      let seconds = elapsed; // Get remaining seconds
-
-      // Update the timeCounter element with the new time
-      document.getElementById('timeCounter').innerText = `${seconds} seconds ago`;
-    }
-
-    // Update the counter every second
-    setInterval(updateTime, 1000);
-  </script>
+  {% endif %}
+</div>
 {% endblock %}

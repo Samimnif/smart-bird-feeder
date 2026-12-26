@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="empty">
+  <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
+  <h1>This one has flown</h1>
+  <p>The page or photo doesn't exist, or was deleted.</p>
+  <a class="button primary" href="{{ url_for('history') }}">See all photos</a>
+</div>
+{% endblock %}

@@ -1,37 +1,79 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ title }}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  </head>
-  <body>
-    <nav class="navbar navbar-expand-lg navbar-light bg-light">
-      <div class="container-fluid">
-        <a class="navbar-brand mb-0 h1"><i class="bi bi-feather" style="padding-right: 5px;"></i>Smart Feeder</a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navbarNav">
-          <ul class="navbar-nav">
-            <li class="nav-item">
-              <a class="nav-link" href="/"><i class="bi bi-house" style="padding-right: 5px;"></i>Main</a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="/stats"><i class="bi bi-graph-up" style="padding-right: 5px;"></i>Stats</a>
-            </li>
-            <li class="nav-item">
-              <a class="nav-link" href="/history"><i class="bi bi-clock-history" style="padding-right: 5px;"></i>History</a>
-            </li>
-          </ul>
-        </div>
-      </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{ title }} · Smart Feeder</title>
+  <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+  {# Loaded before the styles, so the page never flashes in the wrong theme #}
+  <script src="{{ url_for('static', filename='js/preferences.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" class="sprite" aria-hidden="true">
+    <symbol id="i-bird" viewBox="0 0 24 24"><path d="M2 20l7-7.2C9 8 12 4.5 16 4.5c2.2 0 3.7 1.2 4.1 3.2L23 9l-2.9 1.3C19.9 15 16.6 18 12 18H8.200z"/><path d="M11 17.500v4M14 17.300v4.2" stroke="currentColor" stroke-width="1.5"/><circle cx="16.8" cy="8" r="1.1" class="eye"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path class="line" d="M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path class="line" d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path class="line" d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path class="line" d="M5 12.500l4.5 4.500L19 7.5"/></symbol>
+    <symbol id="i-question" viewBox="0 0 24 24"><path class="line" d="M8.5 9a3.5 3.5 0 1 1 5 3.200c-1 .5-1.5 1.2-1.5 2.300M12 18.500v.2"/></symbol>
+    <symbol id="i-none" viewBox="0 0 24 24"><path class="line" d="M6 12h12"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle class="line" cx="12" cy="12" r="8"/><path class="line" d="M12 7.500V12l3 2"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path class="line" d="M12 5v9M12 18.500v.2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path class="line" d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle class="line" cx="15" cy="8" r="2"/><circle class="line" cx="9" cy="16" r="2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path class="line" d="M6 6l12 12M18 6L6 18"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#content">Skip to content</a>
+
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('main_page') }}"><svg class="icon"><use href="#i-bird"/></svg>Smart Feeder</a>
+    <nav aria-label="Main">
+      {% for endpoint, name in [('main_page', 'Live'), ('history', 'History'), ('stats_page', 'Stats')] %}
+      <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
     </nav>
-    <div class="container mt-4">
-      {% block content %}{% endblock %}
-    </div>
-  </body>
+    <button type="button" class="button quiet" id="open-preferences" aria-haspopup="dialog">
+      <svg class="icon" aria-hidden="true"><use href="#i-sliders"/></svg><span>Display</span>
+    </button>
+  </header>
+
+  <main id="content" tabindex="-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <dialog id="preferences" aria-labelledby="preferences-title">
+    <form method="dialog">
+      <div class="dialog-head">
+        <h2 id="preferences-title">Display settings</h2>
+        <button class="button quiet icon-only" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      {% for key, label, options in [
+        ('theme', 'Theme', [('auto', 'Match device'), ('light', 'Light'), ('dark', 'Dark')]),
+        ('text', 'Text size', [('normal', 'Normal'), ('large', 'Large'), ('largest', 'Largest')]),
+        ('contrast', 'Contrast', [('auto', 'Match device'), ('normal', 'Normal'), ('high', 'High')]),
+        ('motion', 'Animation', [('auto', 'Match device'), ('on', 'On'), ('off', 'Off')]),
+        ('font', 'Lettering', [('normal', 'Standard'), ('dyslexic', 'OpenDyslexic')]),
+      ] %}
+      <fieldset>
+        <legend>{{ label }}</legend>
+        <div class="segments">
+          {% for value, name in options %}
+          <label><input type="radio" name="{{ key }}" value="{{ value }}"><span>{{ name }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endfor %}
+      <button type="button" class="button quiet" id="reset-preferences">Reset to defaults</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden>
+    <p role="status" id="toast-text"></p>
+    <button type="button" class="button" id="toast-undo" hidden>Undo</button>
+    <button type="button" class="button quiet icon-only" id="toast-close" aria-label="Dismiss message"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+</body>
 </html>

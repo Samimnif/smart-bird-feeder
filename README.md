@@ -32,6 +32,12 @@ python download_models.py
 python app.py
 ```
 
+The site works without internet access and follows your device's light or dark mode.
+Use **Display** in the header for text size, contrast, animation and an OpenDyslexic font.
+
+Deleted photos stay in `static/uploads/trash` so you can undo. They are removed for good after a day,
+the next time a photo is deleted or the server starts.
+
 ### Species detection
 
 The server identifies birds in the background after each upload, and also checks photos you already have.
