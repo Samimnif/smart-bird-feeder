@@ -175,29 +175,41 @@ def not_found(error):
     return render_template('404.html', title="Not found"), 404
 
 
-@app.route('/delete/<filename>', methods=['DELETE'])
-def delete_file(filename):
-    if not gallery.is_photo_name(filename):
-        return jsonify({'success': False, 'error': 'Not a photo'}), 400
-    try:
-        gallery.trash_photo(UPLOAD_FOLDER, filename)
-        detections.delete_result(filename)
-        return jsonify({'success': True})
-    except Exception as e:
-        print(f"Error deleting file: {e}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+def empty_trash():
+    """Forget photos that can no longer be restored, together with their results."""
+    gone = gallery.empty_trash(UPLOAD_FOLDER)
+    if gone:
+        detections.delete_results(gone)
 
 
-@app.route('/restore/<filename>', methods=['POST'])
-def restore_file(filename):
-    if not gallery.is_photo_name(filename):
-        return jsonify({'success': False, 'error': 'Not a photo'}), 400
-    try:
-        gallery.restore_photo(UPLOAD_FOLDER, filename)
-        worker.wake()  # identify the bird again
-        return jsonify({'success': True})
-    except FileNotFoundError as e:
-        return jsonify({'success': False, 'error': str(e)}), 404
+def requested_photos():
+    data = request.get_json(silent=True)
+    names = data.get('names') if isinstance(data, dict) else None
+    if (not isinstance(names, list) or not names
+            or not all(isinstance(n, str) and gallery.is_photo_name(n) for n in names)):
+        abort(400)
+    return names
+
+
+@app.route('/photo-names')
+def photo_names():
+    """Names of all photos matching the filters, for "select all"."""
+    return jsonify([p['name'] for p in gallery.filter_photos(get_photos(), **current_filters())])
+
+
+@app.route('/delete', methods=['POST'])
+def delete_photos():
+    names = requested_photos()
+    empty_trash()
+    # Results are kept while the photos can still be restored
+    return jsonify({'done': gallery.trash_photos(UPLOAD_FOLDER, names)})
+
+
+@app.route('/restore', methods=['POST'])
+def restore_photos():
+    restored = gallery.restore_photos(UPLOAD_FOLDER, requested_photos())
+    worker.wake()  # in case a photo was deleted before it was checked
+    return jsonify({'done': restored})
 
 
 @app.route('/upload', methods=['POST'])
@@ -260,7 +272,7 @@ def upload_gif():
 
 if __name__ == '__main__':
     DEBUG = True
-    gallery.empty_trash(UPLOAD_FOLDER)
+    empty_trash()
     # In debug mode Flask runs this file twice; only the second process serves requests.
     if not DEBUG or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
         worker.start()

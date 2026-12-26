@@ -73,32 +73,50 @@ def is_photo_name(name):
     return name == os.path.basename(name) and name.lower().endswith(PHOTO_EXTENSIONS)
 
 
-def trash_photo(folder, name):
-    """Move a photo to the trash, where it can be restored for a day."""
+def trash_photos(folder, names):
+    """Move photos to the trash, where they can be restored for a day. Returns those moved."""
     trash = os.path.join(folder, "trash")
     os.makedirs(trash, exist_ok=True)
-    empty_trash(folder)
-    target = os.path.join(trash, f"{int(time.time())}_{name}")
-    os.replace(os.path.join(folder, name), target)
+    moved = []
+    for name in names:
+        try:
+            os.replace(os.path.join(folder, name),
+                       os.path.join(trash, f"{int(time.time())}_{name}"))
+            moved.append(name)
+        except OSError as e:
+            print(f"Could not delete {name}: {e}")
+    return moved
 
 
-def restore_photo(folder, name):
+def restore_photos(folder, names):
+    """Bring photos back from the trash. Returns those restored."""
     trash = os.path.join(folder, "trash")
-    entries = os.listdir(trash) if os.path.isdir(trash) else []
-    matches = [e for e in entries if e.partition("_")[2] == name]
-    if not matches or os.path.exists(os.path.join(folder, name)):
-        raise FileNotFoundError("This photo can no longer be restored")
-    os.replace(os.path.join(trash, max(matches)), os.path.join(folder, name))
+    entries = sorted(os.listdir(trash)) if os.path.isdir(trash) else []
+    newest = {entry.partition("_")[2]: entry for entry in entries}
+    restored = []
+    for name in names:
+        target = os.path.join(folder, name)
+        if name not in newest or os.path.exists(target):
+            continue
+        try:
+            os.replace(os.path.join(trash, newest[name]), target)
+            restored.append(name)
+        except OSError as e:
+            print(f"Could not restore {name}: {e}")
+    return restored
 
 
 def empty_trash(folder):
+    """Remove photos deleted over a day ago. Returns the names that are gone for good."""
     trash = os.path.join(folder, "trash")
-    if not os.path.isdir(trash):
-        return
-    for entry in os.listdir(trash):
-        deleted_at = entry.partition("_")[0]
+    gone = []
+    for entry in os.listdir(trash) if os.path.isdir(trash) else []:
+        deleted_at, _, name = entry.partition("_")
         if deleted_at.isdigit() and time.time() - int(deleted_at) > TRASH_SECONDS:
             os.remove(os.path.join(trash, entry))
+            if not os.path.exists(os.path.join(folder, name)):
+                gone.append(name)
+    return gone
 
 
 def species_in(photo):

@@ -38,6 +38,8 @@ Use **Display** in the header for text size, contrast, animation and an OpenDysl
 Deleted photos stay in `static/uploads/trash` so you can undo. They are removed for good after a day,
 the next time a photo is deleted or the server starts.
 
+To delete many at once, choose **Select photos** on the History page. Shift-click selects a range.
+
 ### Species detection
 
 The server identifies birds in the background after each upload, and also checks photos you already have.

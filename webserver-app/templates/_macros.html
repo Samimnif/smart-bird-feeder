@@ -21,8 +21,9 @@
   <img src="{{ url_for('static', filename='uploads/' + photo.name) }}" alt="{{ describe(photo) }}, photographed {{ photo.time.strftime('%d %B %Y at %H:%M') }}" {% if lazy %}loading="lazy" decoding="async"{% endif %}>
 {%- endmacro %}
 
-{% macro card(photo, filters={}) %}
+{% macro card(photo, filters={}, selectable=false) %}
 <li class="photo-card" data-photo="{{ photo.name }}">
+  {% if selectable %}<label class="pick"><input type="checkbox" value="{{ photo.name }}" autocomplete="off" aria-label="Select {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}"></label>{% endif %}
   <a href="{{ url_for('photo_page', filename=photo.name, **filters) }}">
     {{ image(photo) }}
     <span class="card-name">{{ state_icon(photo) }}{{ describe(photo) }}</span>

@@ -67,5 +67,3 @@ class DetectionWorker:
             result, sightings = "error", []
         captured_at = datetime.datetime.fromtimestamp(taken).strftime("%Y-%m-%d %H:%M:%S")
         self.db.save_result(name, captured_at, result, detector.version, sightings)
-        if not os.path.exists(path):
-            self.db.delete_result(name)

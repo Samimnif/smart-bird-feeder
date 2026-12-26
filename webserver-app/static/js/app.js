@@ -27,11 +27,11 @@ addEventListener('pageshow', () => {
 // ---- Messages ----
 const toast = byId('toast');
 let toastTimer;
-function showToast(text, undoName) {
+function showToast(text, undoNames) {
   toast.hidden = false;
   byId('toast-text').textContent = text;
-  byId('toast-undo').hidden = !undoName;
-  byId('toast-undo').onclick = () => restore(undoName);
+  byId('toast-undo').hidden = !undoNames;
+  byId('toast-undo').onclick = () => restore(undoNames);
   startToastTimer();
 }
 function startToastTimer() {
@@ -44,10 +44,25 @@ for (const type of ['pointerleave', 'focusout']) toast.addEventListener(type, st
 byId('toast-close').addEventListener('click', () => { toast.hidden = true; });
 
 // ---- Delete and undo ----
-async function send(method, action, name) {
-  const response = await fetch(`/${action}/${encodeURIComponent(name)}`, { method });
-  const result = await response.json();
-  if (!result.success) throw new Error(result.error);
+const plural = n => `${n} photo${n === 1 ? '' : 's'}`;
+const deletedText = names => names.length === 1 ? 'Photo deleted' : `${plural(names.length)} deleted`;
+
+// Returns the photos that were really deleted or restored
+async function send(action, names) {
+  const response = await fetch(`/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ names }),
+  });
+  if (!response.ok) throw new Error('the server refused the request');
+  const { done } = await response.json();
+  if (!done.length) throw new Error(`no photos could be ${action}d`);
+  return done;
+}
+
+// Offer Undo on the page that is shown next
+function rememberDeleted(names) {
+  try { sessionStorage.setItem('deleted', JSON.stringify(names)); } catch { /* too many or private mode */ }
 }
 
 async function remove(button) {
@@ -55,33 +70,32 @@ async function remove(button) {
   const item = button.closest('[data-photo]');
   button.disabled = true;
   try {
-    await send('DELETE', 'delete', name);
+    await send('delete', [name]);
   } catch (error) {
     button.disabled = false;
-    showToast(`Could not delete the photo: ${error.message}`);
+    showToast(`Not deleted: ${error.message}`);
     return;
   }
   const next = item.dataset.afterDelete;
-  if (next) { // single photo: go on to the next one, and offer Undo there
-    sessionStorage.setItem('deleted', name);
+  if (next) { // single photo: go on to the next one
+    rememberDeleted([name]);
     if (next === 'reload') location.reload(); else location.replace(next);
     return;
   }
   const neighbour = item.nextElementSibling || item.previousElementSibling;
   item.remove();
-  const count = document.querySelector('[data-photo-count]');
-  if (count) count.textContent -= 1;
+  for (const count of document.querySelectorAll('[data-photo-count]')) count.textContent -= 1;
   (neighbour?.querySelector('[data-delete]') || byId('content')).focus();
-  showToast('Photo deleted', name);
+  showToast('Photo deleted', [name]);
 }
 
-async function restore(name) {
+async function restore(names) {
   try {
-    await send('POST', 'restore', name);
-    if (location.pathname.startsWith('/photo/')) location.href = `/photo/${encodeURIComponent(name)}`;
+    await send('restore', names);
+    if (names.length === 1 && location.pathname.startsWith('/photo/')) location.href = `/photo/${encodeURIComponent(names[0])}`;
     else location.reload();
   } catch (error) {
-    showToast(`Could not restore the photo: ${error.message}`);
+    showToast(`Not restored: ${error.message}`);
   }
 }
 
@@ -90,10 +104,84 @@ document.addEventListener('click', e => {
   if (button) remove(button);
 });
 
-const justDeleted = sessionStorage.getItem('deleted');
+const justDeleted = JSON.parse(sessionStorage.getItem('deleted'));
 if (justDeleted) {
   sessionStorage.removeItem('deleted');
-  showToast('Photo deleted', justDeleted);
+  showToast(deletedText(justDeleted), justDeleted);
+}
+
+// ---- Select several photos ----
+if (byId('select-bar')) {
+  const gallery = byId('gallery');
+  const selected = new Set(); // may include photos on other pages
+  const boxes = () => [...gallery.querySelectorAll('.pick input')];
+  let lastBox;
+
+  const update = () => {
+    for (const box of boxes()) box.checked = selected.has(box.value);
+    byId('selected-count').textContent = selected.size ? `${plural(selected.size)} selected` : 'None selected';
+    byId('delete-selected').disabled = !selected.size;
+  };
+  const selecting = on => {
+    gallery.classList.toggle('selecting', on);
+    byId('select-bar').hidden = !on;
+    byId('start-selecting').hidden = on;
+    selected.clear();
+    lastBox = null;
+    update();
+    (on ? boxes()[0] : byId('start-selecting'))?.focus({ preventScroll: true });
+  };
+  const toggle = (box, range) => {
+    const add = !selected.has(box.value);
+    const all = boxes();
+    const [from, to] = [all.indexOf(range && lastBox ? lastBox : box), all.indexOf(box)].sort((a, b) => a - b);
+    for (const { value } of all.slice(from, to + 1)) selected[add ? 'add' : 'delete'](value);
+    lastBox = box;
+    update();
+  };
+
+  byId('start-selecting').addEventListener('click', () => selecting(true));
+  byId('stop-selecting').addEventListener('click', () => selecting(false));
+  gallery.addEventListener('click', e => {
+    if (!gallery.classList.contains('selecting')) return;
+    const box = e.target.closest('.photo-card')?.querySelector('.pick input');
+    if (!box) return;
+    if (e.target === box) { // let the browser tick it first
+      setTimeout(() => toggle(box, e.shiftKey));
+      return;
+    }
+    e.preventDefault(); // don't open the photo
+    toggle(box, e.shiftKey);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !dialog.open && gallery.classList.contains('selecting')) selecting(false);
+  });
+  byId('select-page').addEventListener('click', () => { boxes().forEach(box => selected.add(box.value)); update(); });
+  byId('select-all')?.addEventListener('click', async () => {
+    try {
+      const params = new URLSearchParams(location.search);
+      params.delete('page');
+      const names = await (await fetch(`/photo-names?${params}`)).json();
+      names.forEach(name => selected.add(name));
+      update();
+    } catch {
+      showToast('Could not select all photos. Is the server reachable?');
+    }
+  });
+  byId('delete-selected').addEventListener('click', async () => {
+    const names = [...selected];
+    const visible = new Set(boxes().map(box => box.value));
+    const elsewhere = names.filter(name => !visible.has(name)).length;
+    if (elsewhere && !confirm(`Delete ${plural(names.length)}? ${elsewhere} of them ${elsewhere === 1 ? 'is' : 'are'} on other pages.`)) return;
+    byId('delete-selected').disabled = true;
+    try {
+      rememberDeleted(await send('delete', names));
+      location.reload();
+    } catch (error) {
+      update();
+      showToast(`Not deleted: ${error.message}`);
+    }
+  });
 }
 
 // ---- Keyboard on the photo page ----

@@ -110,10 +110,11 @@ class DetectionDB:
                 [(filename, s["species"], s["scientific_name"], s["confidence"])
                  for s in sightings])
 
-    def delete_result(self, filename: str):
+    def delete_results(self, filenames: List[str]):
+        rows = [(name,) for name in filenames]
         with self._connect() as conn:
-            conn.execute("DELETE FROM sighting WHERE filename = ?", (filename,))
-            conn.execute("DELETE FROM photo_result WHERE filename = ?", (filename,))
+            for table in ("sighting", "photo_result", "correction"):
+                conn.executemany(f"DELETE FROM {table} WHERE filename = ?", rows)
 
     def save_correction(self, filename: str, species: str, scientific_name: str):
         with self._connect() as conn:
