@@ -1,0 +1,85 @@
+menu "Bird feeder"
+
+    config FEEDER_WIFI_SSID
+        string "Wi-Fi name"
+        default ""
+
+    config FEEDER_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config FEEDER_SERVER_URL
+        string "Server address"
+        default "http://192.168.68.85:5000"
+        help
+            Address of the web server on the Raspberry Pi, without a slash at the end.
+
+    config FEEDER_SHOTS
+        int "Photos per visit"
+        range 1 4
+        default 2
+        help
+            The first photo is often taken before the bird is fully in view.
+
+    config FEEDER_SHOT_INTERVAL_MS
+        int "Time between those photos (ms)"
+        range 200 10000
+        default 1500
+
+    config FEEDER_COOLDOWN_S
+        int "Rest after a visit (seconds)"
+        range 1 3600
+        default 20
+
+    config FEEDER_NIGHT_START
+        int "Night starts at (hour, 0-23)"
+        range 0 23
+        default 19
+
+    config FEEDER_NIGHT_END
+        int "Night ends at (hour, 0-23)"
+        range 0 23
+        default 8
+        help
+            The feeder is fully asleep at night. Use the same hour for start and end to
+            stay on all night.
+
+    config FEEDER_REPORT_MINUTES
+        int "Report the battery at least every (minutes)"
+        range 5 1440
+        default 60
+
+    config FEEDER_FOCUS
+        int "Focus position (0-255)"
+        range 0 255
+        default 145
+        help
+            Higher is closer. 145 is the position used by the CircuitPython version.
+
+    config FEEDER_EXPOSURE
+        int "Brightness (-5 to 5)"
+        range -5 5
+        default 1
+        help
+            Raise this if birds are too dark against the sky.
+
+    config FEEDER_SETTLE_MS
+        int "Time to adjust the exposure after waking (ms)"
+        range 0 3000
+        default 350
+        help
+            Shorter catches quicker birds, longer gives better exposure.
+
+    config FEEDER_LOW_BATTERY_MV
+        int "Stop below this battery voltage (mV)"
+        range 3000 3700
+        default 3300
+
+    config FEEDER_KEEP_AWAKE
+        bool "Never sleep (for testing over USB)"
+        default n
+        help
+            The USB connection drops while the chip sleeps. Turn this on to follow the
+            log, and off again for battery use.
+
+endmenu

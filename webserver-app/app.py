@@ -246,40 +246,60 @@ def restore_photos():
     return jsonify({'done': restored})
 
 
+def save_photo(jpeg, taken):
+    file_name = f"image_{taken:%Y%m%d_%H%M%S}_{uuid.uuid4().hex}.jpeg"
+    file_path = os.path.join(UPLOAD_FOLDER, file_name)
+
+    # Save under a temporary name first, so detection never reads half a photo
+    with open(file_path + '.tmp', 'wb') as f:
+        f.write(jpeg)
+    os.replace(file_path + '.tmp', file_path)
+    worker.wake()
+
+    os.makedirs(os.path.join(UPLOAD_FOLDER, 'current'), exist_ok=True)
+    with open(os.path.join(UPLOAD_FOLDER, 'current', 'now.jpeg'), 'wb') as f:
+        f.write(jpeg)
+
+
 @app.route('/upload', methods=['POST'])
 def upload_file():
-    data = request.get_json()
+    """Receive a photo: a plain JPEG from the ESP-IDF firmware, or base64 in JSON from
+    the CircuitPython version."""
+    taken = datetime.datetime.now()
+    if request.mimetype == 'image/jpeg':
+        jpeg = request.get_data()
+        # Photos can arrive late if the server was not reachable
+        age = min(max(0, request.headers.get('X-Photo-Age-Ms', 0, type=int)), 7 * 86400 * 1000)
+        taken -= datetime.timedelta(milliseconds=age)
+        voltage = request.headers.get('X-Battery-Voltage', 0, type=float)
+        if 2 < voltage < 5:
+            db.insert_voltage(voltage)
+    else:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or 'image' not in data:
+            return jsonify({"error": "No image part in the request"}), 400
+        try:
+            jpeg = base64.b64decode(data['image'])
+        except (TypeError, ValueError) as e:
+            return jsonify({"error": f"Failed to decode image: {e}"}), 400
 
-    if not data or 'image' not in data:
-        return jsonify({"error": "No image part in the request"}), 400
-
-    # Decode the base64-encoded image data
+    if not jpeg.startswith(b'\xff\xd8'):
+        return jsonify({"error": "Not a JPEG photo"}), 400
     try:
-        image_data = base64.b64decode(data['image'])
+        save_photo(jpeg, taken)
+    except OSError as e:
+        return jsonify({"error": f"Failed to save image: {e}"}), 500
+    return jsonify({"message": "File uploaded successfully!"}), 200
 
-        # Get current time and generate unique identifier
-        current_time = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")  # Format: YYYYMMDD_HHMMSS
-        unique_id = uuid.uuid4().hex  # Generate a unique 32-character hex string
 
-        file_name = f"image_{current_time}_{unique_id}.jpeg"
-        file_path = os.path.join(UPLOAD_FOLDER, file_name)
+@app.after_request
+def add_local_time(response):
+    """The camera sets its clock from this. It is local time, so it needs no time zone."""
+    if request.path in ('/upload', '/upload_voltage'):
+        now = datetime.datetime.now().astimezone()
+        response.headers['X-Local-Time'] = int(now.timestamp() + now.utcoffset().total_seconds())
+    return response
 
-        # Save under a temporary name first, so detection never reads half a photo
-        with open(file_path + '.tmp', 'wb') as f:
-            f.write(image_data)
-        os.replace(file_path + '.tmp', file_path)
-        worker.wake()
-
-        file_path = os.path.join(UPLOAD_FOLDER+"/current", "now.jpeg")
-
-        # Save the decoded image data to a file
-        with open(file_path, 'wb') as f:
-            f.write(image_data)
-
-        return jsonify({"message": "File uploaded successfully!"}), 200
-
-    except Exception as e:
-        return jsonify({"error": f"Failed to decode and save image: {e}"}), 500
 
 @app.route('/upload_gif', methods=['POST'])
 def upload_gif():

@@ -21,6 +21,11 @@ Here are some snapshots of the current webserver
 ![stats page](/zreadme/stats-sc.png)
 ![Demo stats page](/zreadme/stats.png)
 
+## Camera firmware
+
+- [`firmware/`](firmware/README.md): low-power ESP-IDF version
+- `feeder-camera/`: the original CircuitPython version, which still works with the server
+
 ## Running the web server
 
 Needs Python 3.11+ on a 64-bit system (Raspberry Pi OS 64-bit, Linux, Windows or an Apple Silicon Mac).
