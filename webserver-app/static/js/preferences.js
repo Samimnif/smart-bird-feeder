@@ -16,6 +16,7 @@ window.preferences = (() => {
       const [query, yes, no] = device[key] || [];
       document.documentElement.dataset[key] = value === 'auto' ? (query.matches ? yes : no) : value;
     }
+    document.documentElement.dataset.bsTheme = document.documentElement.dataset.theme;
   }
   function set(changes) {
     Object.assign(current, changes);

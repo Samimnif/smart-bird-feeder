@@ -3,56 +3,60 @@
 {% block content %}
 <div id="live" data-key="{{ latest.name ~ latest.result if latest else '' }}">
   {% if latest %}
-  <article class="live" data-photo="{{ latest.name }}" data-after-delete="reload">
-    <a class="viewfinder" href="{{ url_for('photo_page', filename=latest.name) }}">{{ m.image(latest, lazy=false) }}</a>
-    <div class="readout">
-      <p class="quiet-text">Latest visit, <time data-ago="{{ latest.epoch | int }}">{{ latest.time.strftime('%d %b, %H:%M') }}</time></p>
-      <h1>{{ m.describe(latest) }}</h1>
-      {% if latest.sightings %}
-      <p><i lang="la">{{ latest.sightings[0].scientific_name }}</i></p>
-      {% if not latest.confirmed %}<div class="match"><span style="width: {{ (latest.sightings[0].confidence * 100) | round }}%"></span></div>{% endif %}
-      <p class="quiet-text">{{ m.confidence(latest) }}</p>
-      {% endif %}
-      <div class="actions">
-        <a class="button primary" href="{{ url_for('photo_page', filename=latest.name) }}">View photo</a>
-        <button type="button" class="button danger" data-delete="{{ latest.name }}"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
-        {{ m.star(latest, text=true) }}
-      </div>
-      <dl class="facts">
-        <div><dt>Species so far</dt><dd>{{ species_total }}</dd></div>
-        <div><dt>Battery</dt><dd>{{ m.battery_status(battery) }}</dd></div>
-      </dl>
+  <div class="row g-4 mb-4">
+    <div class="col-lg-8">
+      <article class="card" data-photo="{{ latest.name }}" data-after-delete="reload">
+        <a href="{{ url_for('photo_page', filename=latest.name) }}">{{ m.image(latest, 'card-img-top', lazy=false) }}</a>
+        <div class="card-body">
+          <h1 class="card-title h3">{{ m.describe(latest) }} <small class="fs-6 align-middle">{{ m.badge(latest) }}</small></h1>
+          <p class="card-text text-body-secondary">
+            {% if latest.sightings %}<i lang="la">{{ latest.sightings[0].scientific_name }}</i> · {% endif %}<time data-ago="{{ latest.epoch | int }}">{{ latest.time.strftime('%d %b, %H:%M') }}</time>
+          </p>
+          <div class="d-flex flex-wrap gap-2">
+          <a class="btn btn-primary" href="{{ url_for('photo_page', filename=latest.name) }}">View photo</a>
+          {{ m.star(latest, text=true) }}
+          <button type="button" class="btn btn-outline-danger" data-delete="{{ latest.name }}"><i class="bi bi-trash" aria-hidden="true"></i> Delete</button>
+          </div>
+        </div>
+      </article>
     </div>
-  </article>
-
-  <section aria-labelledby="today-title">
-    <h2 id="today-title">Today at the feeder</h2>
-    <p>
-      {% if todays %}{{ todays | length }} bird photo{{ '' if todays | length == 1 else 's' }}{% if todays_species %}: {{ todays_species | join(', ') }}{% endif %}
-      {% else %}No birds yet today.{% endif %}
-    </p>
-    <div class="day" aria-hidden="true">
-      <div class="day-track">
-        {% for p in todays %}
-        <a tabindex="-1" class="visit visit-{{ p.result }}" href="{{ url_for('photo_page', filename=p.name) }}" title="{{ p.time.strftime('%H:%M') }} {{ m.describe(p) }}" style="left: {{ (p.time.hour * 60 + p.time.minute) / 14.4 }}%"></a>
-        {% endfor %}
-      </div>
-      <div class="day-hours">{% for h in ['00', '06', '12', '18', '24'] %}<span>{{ h }}</span>{% endfor %}</div>
+    <div class="col-lg-4">
+      <section class="card mb-4" aria-labelledby="today-title">
+        <h2 class="card-header h6 mb-0 py-2" id="today-title">Today</h2>
+        <div class="card-body">
+          <p class="card-text">
+            {% if todays %}{{ todays | length }} bird photo{{ '' if todays | length == 1 else 's' }}{% if todays_species %}: {{ todays_species | join(', ') }}{% endif %}
+            {% else %}No birds yet today.{% endif %}
+          </p>
+          <div aria-hidden="true">
+            <div class="day">
+              {% for p in todays %}
+              <a tabindex="-1" href="{{ url_for('photo_page', filename=p.name) }}" title="{{ p.time.strftime('%H:%M') }} {{ m.describe(p) }}" style="left: {{ (p.time.hour * 60 + p.time.minute) / 14.4 }}%"></a>
+              {% endfor %}
+            </div>
+            <div class="d-flex justify-content-between small text-body-secondary">{% for h in ['00', '06', '12', '18', '24'] %}<span>{{ h }}</span>{% endfor %}</div>
+          </div>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="feeder-title">
+        <h2 class="card-header h6 mb-0 py-2" id="feeder-title">Feeder</h2>
+        <ul class="list-group list-group-flush">
+          <li class="list-group-item d-flex justify-content-between"><a href="{{ url_for('birds_page') }}">Species so far</a><strong>{{ species_total }}</strong></li>
+          <li class="list-group-item d-flex justify-content-between">Battery<strong>{{ m.battery_status(battery) }}</strong></li>
+        </ul>
+      </section>
     </div>
-  </section>
+  </div>
 
   {% if recent %}
-  <section aria-labelledby="recent-title">
-    <div class="section-head"><h2 id="recent-title">Earlier visitors</h2><a href="{{ url_for('history') }}">All photos</a></div>
-    <ul class="photo-grid">{% for photo in recent %}{{ m.card(photo) }}{% endfor %}</ul>
-  </section>
+  <div class="d-flex justify-content-between align-items-baseline mb-2">
+    <h2 class="h4">Earlier visitors</h2><a href="{{ url_for('history') }}">All photos</a>
+  </div>
+  {% call m.grid() %}{% for photo in recent %}{{ m.card(photo) }}{% endfor %}{% endcall %}
   {% endif %}
   {% else %}
-  <div class="empty">
-    <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
-    <h1>Waiting for the first visitor</h1>
-    <p>Photos appear here as soon as your feeder camera sends one.</p>
-  </div>
+  <h1 class="visually-hidden">Main</h1>
+  {{ m.empty('Waiting for the first visitor', 'Photos appear here as soon as your feeder camera sends one.') }}
   {% endif %}
 </div>
 {% endblock %}

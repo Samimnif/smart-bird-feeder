@@ -8,40 +8,55 @@
   {%- else -%}Not checked yet{%- endif -%}
 {%- endmacro %}
 
-{% macro state_icon(photo) -%}
-  {% set names = {'bird': 'check', 'unsure': 'question', 'no_bird': 'none', 'error': 'alert'} %}
-  <span class="state state-{{ photo.result }}" aria-hidden="true"><svg class="icon"><use href="#i-{{ names.get(photo.result, 'clock') }}"/></svg></span>
+{% macro badge(photo) -%}
+  {% if photo.confirmed %}<span class="badge text-bg-primary">Named by you</span>
+  {% elif photo.result == 'bird' %}<span class="badge text-bg-success">{{ (photo.sightings[0].confidence * 100) | round | int }}% match</span>
+  {% elif photo.result == 'unsure' %}<span class="badge text-bg-warning">Unsure{% if photo.sightings %}, {{ (photo.sightings[0].confidence * 100) | round | int }}% match{% endif %}</span>
+  {% elif photo.result == 'error' %}<span class="badge text-bg-danger">Error</span>
+  {% elif photo.result == 'pending' %}<span class="badge text-bg-info">Waiting</span>
+  {% else %}<span class="badge text-bg-secondary">Empty</span>{% endif %}
 {%- endmacro %}
 
-{% macro confidence(photo) -%}
-  {% if photo.confirmed %}Named by you{% elif photo.sightings %}{{ (photo.sightings[0].confidence * 100) | round | int }}% match{% endif %}
-{%- endmacro %}
-
-{% macro image(photo, lazy=true) -%}
-  <img src="{{ url_for('static', filename='uploads/' + photo.name) }}" alt="{{ describe(photo) }}, photographed {{ photo.time.strftime('%d %B %Y at %H:%M') }}" {% if lazy %}loading="lazy" decoding="async"{% endif %}>
+{% macro image(photo, class='card-img-top', lazy=true) -%}
+  <img class="{{ class }}" src="{{ url_for('static', filename='uploads/' + photo.name) }}" alt="{{ describe(photo) }}, photographed {{ photo.time.strftime('%d %B %Y at %H:%M') }}" {% if lazy %}loading="lazy" decoding="async"{% endif %}>
 {%- endmacro %}
 
 {% macro star(photo, text=false) -%}
-  <button type="button" class="button star {{ 'icon-only' if not text }}" data-favourite="{{ photo.name }}" aria-pressed="{{ 'true' if photo.favourite else 'false' }}"
-    aria-label="Favourite{% if not text %}: {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}{% endif %}" title="Favourite">
-    <svg class="icon" aria-hidden="true"><use href="#i-star"/></svg>{% if text %}Favourite{% endif %}</button>
+  <button type="button" class="btn btn-outline-secondary {{ 'btn-sm' if not text }} star" data-favourite="{{ photo.name }}" aria-pressed="{{ 'true' if photo.favourite else 'false' }}"
+    aria-label="Favourite{% if not text %}: {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}{% endif %}" title="Favourite"><i class="bi bi-star" aria-hidden="true"></i><i class="bi bi-star-fill" aria-hidden="true"></i>{% if text %} Favourite{% endif %}</button>
 {%- endmacro %}
 
 {% macro card(photo, filters={}, selectable=false) %}
-<li class="photo-card" data-photo="{{ photo.name }}">
-  {% if selectable %}<label class="pick"><input type="checkbox" value="{{ photo.name }}" {% if photo.favourite %}disabled{% endif %} autocomplete="off" aria-label="Select {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}"></label>{% endif %}
-  <a href="{{ url_for('photo_page', filename=photo.name, **filters) }}">
-    {{ image(photo) }}
-    <span class="card-name">{{ state_icon(photo) }}{{ describe(photo) }}</span>
-    <span class="card-meta">{{ photo.time.strftime('%d %b %Y, %H:%M') }}{% if photo.sightings or photo.confirmed %} · {{ confidence(photo) }}{% endif %}</span>
-  </a>
-  {{ star(photo) }}
-  <button type="button" class="button danger icon-only" data-delete="{{ photo.name }}"
-    aria-label="Delete photo: {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}" title="Delete">
-    <svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+<li class="col photo-card" data-photo="{{ photo.name }}">
+  <div class="card h-100">
+    {% if selectable %}<label class="pick"><input class="form-check-input m-0" type="checkbox" value="{{ photo.name }}" {% if photo.favourite %}disabled{% endif %} autocomplete="off" aria-label="Select {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}"></label>{% endif %}
+    {{ image(photo, 'card-img-top photo') }}
+    <div class="card-body pb-2">
+      <h3 class="card-title h6 mb-1"><a class="stretched-link link-body-emphasis text-decoration-none" href="{{ url_for('photo_page', filename=photo.name, **filters) }}">{{ describe(photo) }}</a></h3>
+      <p class="card-text small text-body-secondary mb-0">{{ photo.time.strftime('%d %b %Y, %H:%M') }}</p>
+    </div>
+    <div class="card-footer bg-transparent border-0 pt-0 pb-3 d-flex align-items-center gap-1">
+      <span class="me-auto">{{ badge(photo) }}</span>
+      {{ star(photo) }}
+      <button type="button" class="btn btn-outline-danger btn-sm" data-delete="{{ photo.name }}"
+        aria-label="Delete photo: {{ describe(photo) }}, {{ photo.time.strftime('%d %B, %H:%M') }}" title="Delete"><i class="bi bi-trash" aria-hidden="true"></i></button>
+    </div>
+  </div>
 </li>
 {% endmacro %}
 
+{% macro grid(id='') -%}
+<ul class="list-unstyled row row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-4 g-3 mb-4" {% if id %}id="{{ id }}"{% endif %}>{{ caller() }}</ul>
+{%- endmacro %}
+
+{% macro empty(title, text) %}
+<div class="text-center py-5">
+  <i class="bi bi-feather display-1 text-body-tertiary" aria-hidden="true"></i>
+  <h2 class="h4 mt-3">{{ title }}</h2>
+  <p class="text-body-secondary">{{ text }}</p>
+</div>
+{% endmacro %}
+
 {% macro battery_status(battery) -%}
-  {% if battery %}{{ '%.2f' | format(battery[0]) }} V{% if battery[0] < 3.5 %} (low){% endif %}{% else %}No reading{% endif %}
+  {% if battery %}{{ '%.2f' | format(battery[0]) }} V{% if battery[0] < 3.5 %} <span class="badge text-bg-danger">Low</span>{% endif %}{% else %}No reading{% endif %}
 {%- endmacro %}

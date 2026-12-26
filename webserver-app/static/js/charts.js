@@ -78,8 +78,8 @@ function interactive(plot, name, marks, columns = 0) {
 
 function table(headers, rows) {
   const details = el('details', 'chart-table');
-  const scroll = el('div', 'table-scroll');
-  const node = el('table');
+  const scroll = el('div', 'table-responsive');
+  const node = el('table', 'table table-sm mb-0');
   const head = el('tr');
   headers.forEach(h => { const th = el('th', '', h); th.scope = 'col'; head.append(th); });
   node.append(el('thead'), el('tbody'));
@@ -88,7 +88,7 @@ function table(headers, rows) {
     const row = el('tr');
     const th = el('th', '', first);
     th.scope = 'row';
-    row.append(th, ...rest.map(v => el('td', 'number', v)));
+    row.append(th, ...rest.map(v => el('td', '', v)));
     node.tBodies[0].append(row);
   }
   scroll.append(node);
@@ -109,7 +109,7 @@ function columns(root, name, rows, short = label => label) {
   // As many labels as fit side by side
   const em = 0.8 * parseFloat(getComputedStyle(document.documentElement).fontSize);
   const labelWidth = em * (0.6 * Math.max(...rows.map(r => short(r[0]).length)) + 0.5);
-  const every = Math.max(1, Math.ceil(rows.length * labelWidth / (root.clientWidth - 3.5 * em)));
+  const every = Math.max(1, Math.ceil(rows.length * labelWidth / (root.clientWidth - 6 * em)));
   const marks = rows.map(([label, value], i) => {
     const slot = el('div', 'column');
     const bar = el('span');
@@ -160,7 +160,7 @@ function heatmap(root, name, rows) {
   plot.append(el('span'));
   for (let h = 0; h < 24; h++) plot.append(el('span', 'heat-hour', h % 3 ? '' : String(h).padStart(2, '0')));
   interactive(plot, name, marks, 24);
-  const legend = el('p', 'heat-legend quiet-text');
+  const legend = el('p', 'heat-legend');
   legend.append('0', ...[0, 20, 47, 73, 100].map(level => {
     const cell = el('span', 'heat-cell');
     if (level) cell.style.setProperty('--level', `${level}%`);
@@ -243,5 +243,5 @@ const draw = {
   battery: (root, name) => battery(root, name, data.battery),
 };
 for (const root of document.querySelectorAll('[data-chart]')) {
-  draw[root.dataset.chart](root, root.parentElement.querySelector('h2').textContent);
+  draw[root.dataset.chart](root, root.parentElement.querySelector('.card-header').textContent);
 }

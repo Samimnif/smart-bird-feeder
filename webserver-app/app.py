@@ -69,7 +69,7 @@ def main_page():
     todays = [p for p in photos if p['time'].date() == today and p['result'] in ('bird', 'unsure')]
     return render_template(
         'main.html',
-        title="Live",
+        title="Main",
         latest=photos[0] if photos else None,
         recent=photos[1:9],
         todays=todays,

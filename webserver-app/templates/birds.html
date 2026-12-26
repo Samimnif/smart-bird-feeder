@@ -1,27 +1,24 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block content %}
-<div>
-  <h1>Birds</h1>
-  {% if birds %}<p class="quiet-text">{{ birds | length }} species identified at your feeder</p>{% endif %}
-</div>
+<h1 class="h2">Birds</h1>
 {% if birds %}
-<ul class="photo-grid">
+<p class="text-body-secondary">{{ birds | length }} species identified at your feeder</p>
+{% call m.grid() %}
   {% for bird in birds %}
-  <li class="photo-card">
-    <a href="{{ url_for('species_page', species=bird.species) }}">
-      <img src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy" decoding="async">
-      <span class="bird-name">{{ bird.species }}</span>
-      <i lang="la">{{ bird.scientific_name }}</i>
-      <span class="quiet-text">{{ bird.photos }} photo{{ '' if bird.photos == 1 else 's' }} · last seen {{ bird.last.strftime('%d %b %Y') }}</span>
-    </a>
+  <li class="col photo-card">
+    <div class="card h-100">
+      <img class="card-img-top photo" src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy" decoding="async">
+      <div class="card-body">
+        <h2 class="card-title h5 mb-0"><a class="stretched-link link-body-emphasis text-decoration-none" href="{{ url_for('species_page', species=bird.species) }}">{{ bird.species }}</a></h2>
+        <i class="text-body-secondary" lang="la">{{ bird.scientific_name }}</i>
+      </div>
+      <div class="card-footer small text-body-secondary">{{ bird.photos }} photo{{ '' if bird.photos == 1 else 's' }}, last seen {{ bird.last.strftime('%d %b %Y') }}</div>
+    </div>
   </li>
   {% endfor %}
-</ul>
+{% endcall %}
 {% else %}
-<div class="empty">
-  <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
-  <h2>No birds identified yet</h2>
-  <p>Each species gets its own page after its first visit.</p>
-</div>
+{{ m.empty('No birds identified yet', 'Each species gets its own page after its first visit.') }}
 {% endif %}
 {% endblock %}

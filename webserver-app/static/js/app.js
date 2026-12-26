@@ -8,9 +8,9 @@ function showPreferences() {
     if (option) option.checked = true;
   }
 }
-byId('open-preferences').addEventListener('click', () => { showPreferences(); dialog.showModal(); });
+dialog.addEventListener('show.bs.modal', showPreferences);
+const settingsOpen = () => dialog.classList.contains('show');
 dialog.addEventListener('change', e => preferences.set({ [e.target.name]: e.target.value }));
-dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
 byId('reset-preferences').addEventListener('click', () => { preferences.reset(); showPreferences(); });
 
 document.addEventListener('change', e => {
@@ -183,7 +183,7 @@ if (byId('select-bar')) {
     toggle(box, e.shiftKey);
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && !dialog.open && gallery.classList.contains('selecting')) selecting(false);
+    if (e.key === 'Escape' && !settingsOpen() && gallery.classList.contains('selecting')) selecting(false);
   });
   byId('select-page').addEventListener('click', () => { boxes().forEach(box => selected.add(box.value)); update(); });
   byId('select-all')?.addEventListener('click', async () => {
@@ -215,7 +215,7 @@ if (byId('select-bar')) {
 
 // ---- Keyboard on the photo page ----
 document.addEventListener('keydown', e => {
-  if (!byId('delete-photo') || dialog.open || e.target.matches('input, select, textarea') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!byId('delete-photo') || settingsOpen() || e.target.matches('input, select, textarea') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const target = { ArrowLeft: 'newer', ArrowRight: 'older', Delete: 'delete-photo' }[e.key];
   if (target) byId(target)?.click();
 });
@@ -236,7 +236,7 @@ setInterval(updateTimes, 30000);
 if (byId('live')) {
   setInterval(async () => {
     const live = byId('live');
-    if (document.hidden || dialog.open) return;
+    if (document.hidden || settingsOpen()) return;
     try {
       const html = await (await fetch('/')).text();
       const fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('live');
