@@ -16,6 +16,7 @@
       <div class="actions">
         <a class="button primary" href="{{ url_for('photo_page', filename=latest.name) }}">View photo</a>
         <button type="button" class="button danger" data-delete="{{ latest.name }}"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+        {{ m.star(latest, text=true) }}
       </div>
       <dl class="facts">
         <div><dt>Species so far</dt><dd>{{ species_total }}</dd></div>

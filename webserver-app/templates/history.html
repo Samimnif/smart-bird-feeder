@@ -18,7 +18,7 @@
   </label>
   <noscript><button class="button">Apply</button></noscript>
   <p class="quiet-text"><span data-photo-count>{{ count }}</span> photo{{ '' if count == 1 else 's' }}{% if filters %} · <a href="{{ url_for('history') }}">Clear filters</a>{% endif %}</p>
-  {% if photos %}<button type="button" class="button" id="start-selecting">Select photos</button>{% endif %}
+  {% if deletable %}<button type="button" class="button" id="start-selecting">Select photos</button>{% endif %}
 </form>
 
 {% if photos %}
@@ -31,11 +31,11 @@
 </div>
 {% endif %}
 
-{% if photos %}
+{% if deletable %}
 <div class="select-bar" id="select-bar" role="region" aria-label="Selected photos" hidden>
   <strong role="status" id="selected-count">None selected</strong>
   <button type="button" class="button" id="select-page">Select page</button>
-  {% if total_pages > 1 %}<button type="button" class="button" id="select-all">Select all <span data-photo-count>{{ count }}</span></button>{% endif %}
+  {% if total_pages > 1 %}<button type="button" class="button" id="select-all">Select all <span data-deletable-count>{{ deletable }}</span></button>{% endif %}
   <button type="button" class="button danger" id="delete-selected" disabled><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
   <button type="button" class="button quiet" id="stop-selecting">Cancel</button>
 </div>

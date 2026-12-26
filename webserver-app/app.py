@@ -34,7 +34,7 @@ def allowed_file(filename):
 
 
 def get_photos():
-    return gallery.list_photos(UPLOAD_FOLDER, detections.get_results())
+    return gallery.list_photos(UPLOAD_FOLDER, detections.get_results(), detections.get_favourites())
 
 
 def current_filters():
@@ -117,9 +117,28 @@ def history():
     return render_template(
         'history.html', title="History",
         photos=photos[start:start + per_page], count=len(photos),
+        deletable=sum(not p['favourite'] for p in photos),
         page=page, total_pages=total_pages, page_links=page_links, filters=filters,
         species_list=sorted(b['species'] for b in gallery.life_list(everything)),
         show_filters=gallery.SHOW_FILTERS)
+
+
+@app.route('/birds')
+def birds_page():
+    return render_template('birds.html', title="Birds", birds=gallery.life_list(get_photos()))
+
+
+@app.route('/birds/<species>')
+def species_page(species):
+    photos = gallery.filter_photos(get_photos(), species=species)
+    if not photos:
+        abort(404)
+    return render_template(
+        'species.html', title=species,
+        bird=next(b for b in gallery.life_list(photos) if b['species'] == species),
+        photos=gallery.best_first(photos, species)[:9],
+        days_seen=len({p['time'].date() for p in photos}),
+        stats=gallery.build_stats(photos, None))
 
 
 @app.route('/photo/<filename>')
@@ -129,6 +148,8 @@ def photo_page(filename):
     photos = gallery.filter_photos(everything, **filters)
     index = next((i for i, p in enumerate(photos) if p['name'] == filename), None)
     if index is None:
+        if any(p['name'] == filename for p in everything):  # no longer matches the filter
+            return redirect(url_for('photo_page', filename=filename))
         abort(404)
     return render_template(
         'photo.html', title="Photo", photo=photos[index],
@@ -193,13 +214,26 @@ def requested_photos():
 
 @app.route('/photo-names')
 def photo_names():
-    """Names of all photos matching the filters, for "select all"."""
-    return jsonify([p['name'] for p in gallery.filter_photos(get_photos(), **current_filters())])
+    """Names of all photos matching the filters, for "select all". Favourites are protected."""
+    photos = gallery.filter_photos(get_photos(), **current_filters())
+    return jsonify([p['name'] for p in photos if not p['favourite']])
+
+
+@app.route('/favourite', methods=['POST'])
+def set_favourite():
+    name = requested_photos()[0]
+    if not os.path.exists(os.path.join(UPLOAD_FOLDER, name)):
+        abort(404)
+    detections.set_favourite(name, request.get_json().get('on') is True)
+    return jsonify({'done': [name]})
 
 
 @app.route('/delete', methods=['POST'])
 def delete_photos():
     names = requested_photos()
+    if len(names) > 1:  # favourites can only be deleted one at a time
+        favourites = detections.get_favourites()
+        names = [name for name in names if name not in favourites]
     empty_trash()
     # Results are kept while the photos can still be restored
     return jsonify({'done': gallery.trash_photos(UPLOAD_FOLDER, names)})

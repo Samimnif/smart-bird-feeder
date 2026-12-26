@@ -82,6 +82,7 @@ class DetectionDB:
                     scientific_name TEXT NOT NULL
                 )
             ''')
+            conn.execute("CREATE TABLE IF NOT EXISTS favourite (filename TEXT PRIMARY KEY)")
             conn.execute("CREATE INDEX IF NOT EXISTS sighting_filename ON sighting (filename)")
 
     @contextmanager
@@ -113,8 +114,17 @@ class DetectionDB:
     def delete_results(self, filenames: List[str]):
         rows = [(name,) for name in filenames]
         with self._connect() as conn:
-            for table in ("sighting", "photo_result", "correction"):
+            for table in ("sighting", "photo_result", "correction", "favourite"):
                 conn.executemany(f"DELETE FROM {table} WHERE filename = ?", rows)
+
+    def get_favourites(self) -> set:
+        with self._connect() as conn:
+            return {row[0] for row in conn.execute("SELECT filename FROM favourite")}
+
+    def set_favourite(self, filename: str, on: bool):
+        with self._connect() as conn:
+            conn.execute("INSERT OR IGNORE INTO favourite VALUES (?)" if on
+                         else "DELETE FROM favourite WHERE filename = ?", (filename,))
 
     def save_correction(self, filename: str, species: str, scientific_name: str):
         with self._connect() as conn:

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div>
+  <h1>Birds</h1>
+  {% if birds %}<p class="quiet-text">{{ birds | length }} species identified at your feeder</p>{% endif %}
+</div>
+{% if birds %}
+<ul class="photo-grid">
+  {% for bird in birds %}
+  <li class="photo-card">
+    <a href="{{ url_for('species_page', species=bird.species) }}">
+      <img src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy" decoding="async">
+      <span class="bird-name">{{ bird.species }}</span>
+      <i lang="la">{{ bird.scientific_name }}</i>
+      <span class="quiet-text">{{ bird.photos }} photo{{ '' if bird.photos == 1 else 's' }} · last seen {{ bird.last.strftime('%d %b %Y') }}</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="empty">
+  <svg class="icon" aria-hidden="true"><use href="#i-bird"/></svg>
+  <h2>No birds identified yet</h2>
+  <p>Each species gets its own page after its first visit.</p>
+</div>
+{% endif %}
+{% endblock %}

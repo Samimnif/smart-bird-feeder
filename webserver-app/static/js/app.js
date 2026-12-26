@@ -48,11 +48,11 @@ const plural = n => `${n} photo${n === 1 ? '' : 's'}`;
 const deletedText = names => names.length === 1 ? 'Photo deleted' : `${plural(names.length)} deleted`;
 
 // Returns the photos that were really deleted or restored
-async function send(action, names) {
+async function send(action, names, extra = {}) {
   const response = await fetch(`/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ names }),
+    body: JSON.stringify({ names, ...extra }),
   });
   if (!response.ok) throw new Error('the server refused the request');
   const { done } = await response.json();
@@ -85,6 +85,7 @@ async function remove(button) {
   const neighbour = item.nextElementSibling || item.previousElementSibling;
   item.remove();
   for (const count of document.querySelectorAll('[data-photo-count]')) count.textContent -= 1;
+  if (item.querySelector('[data-favourite]')?.ariaPressed !== 'true') changeDeletable(-1);
   (neighbour?.querySelector('[data-delete]') || byId('content')).focus();
   showToast('Photo deleted', [name]);
 }
@@ -104,6 +105,29 @@ document.addEventListener('click', e => {
   if (button) remove(button);
 });
 
+// ---- Favourites ----
+function changeDeletable(by) {
+  const count = document.querySelector('[data-deletable-count]');
+  if (count) count.textContent = Number(count.textContent) + by;
+}
+document.addEventListener('click', async e => {
+  const button = e.target.closest('[data-favourite]');
+  if (!button || button.disabled) return;
+  const on = button.getAttribute('aria-pressed') !== 'true';
+  button.disabled = true;
+  try {
+    await send('favourite', [button.dataset.favourite], { on });
+    button.setAttribute('aria-pressed', on);
+    const box = button.closest('[data-photo]')?.querySelector('.pick input');
+    if (box) box.disabled = on;
+    changeDeletable(on ? -1 : 1);
+  } catch (error) {
+    showToast(`Favourite not saved: ${error.message}`);
+  }
+  button.disabled = false;
+  button.focus({ preventScroll: true });
+});
+
 const justDeleted = JSON.parse(sessionStorage.getItem('deleted'));
 if (justDeleted) {
   sessionStorage.removeItem('deleted');
@@ -114,7 +138,7 @@ if (justDeleted) {
 if (byId('select-bar')) {
   const gallery = byId('gallery');
   const selected = new Set(); // may include photos on other pages
-  const boxes = () => [...gallery.querySelectorAll('.pick input')];
+  const boxes = () => [...gallery.querySelectorAll('.pick input:enabled')]; // favourites are protected
   let lastBox;
 
   const update = () => {
@@ -146,6 +170,11 @@ if (byId('select-bar')) {
     if (!gallery.classList.contains('selecting')) return;
     const box = e.target.closest('.photo-card')?.querySelector('.pick input');
     if (!box) return;
+    if (box.disabled) {
+      e.preventDefault();
+      showToast('Favourites are protected. Remove the star first to select this photo.');
+      return;
+    }
     if (e.target === box) { // let the browser tick it first
       setTimeout(() => toggle(box, e.shiftKey));
       return;

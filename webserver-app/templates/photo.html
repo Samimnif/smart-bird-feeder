@@ -13,7 +13,10 @@
   <div class="photo-actions">
     {% if newer %}<a class="button" id="newer" rel="prev" href="{{ url_for('photo_page', filename=newer.name, **filters) }}"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg>Newer</a>
     {% else %}<span></span>{% endif %}
+    <div class="actions">
+    {{ m.star(photo, text=true) }}
     <button type="button" class="button danger" id="delete-photo" data-delete="{{ photo.name }}"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg>Delete</button>
+    </div>
     {% if older %}<a class="button" id="older" rel="next" href="{{ url_for('photo_page', filename=older.name, **filters) }}">Older<svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></a>
     {% else %}<span></span>{% endif %}
   </div>
@@ -31,7 +34,7 @@
       <li>
         <strong>{{ bird.species }}</strong> <i lang="la">{{ bird.scientific_name }}</i>
         {% if photo.confirmed %}<span class="quiet-text">Named by you{% else %}<div class="match"><span style="width: {{ (bird.confidence * 100) | round }}%"></span></div>
-        <span class="quiet-text">{{ (bird.confidence * 100) | round | int }}% match{% endif %}{% if photo.result == 'bird' %} · <a href="{{ url_for('history', species=bird.species) }}">More photos of this species</a>{% endif %}</span>
+        <span class="quiet-text">{{ (bird.confidence * 100) | round | int }}% match{% endif %}{% if photo.result == 'bird' %} · <a href="{{ url_for('species_page', species=bird.species) }}">About this visitor</a>{% endif %}</span>
       </li>
       {% endfor %}
     </ul>

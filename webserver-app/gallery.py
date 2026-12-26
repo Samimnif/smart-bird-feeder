@@ -10,6 +10,7 @@ TRASH_SECONDS = 24 * 60 * 60
 
 # Value of the "show" filter -> (name on the page, photo states it includes)
 SHOW_FILTERS = {
+    "favourites": ("Favourites", None),
     "birds": ("Identified birds", ("bird",)),
     "unsure": ("Unsure", ("unsure",)),
     "no_bird": ("No bird", ("no_bird",)),
@@ -36,7 +37,7 @@ def photo_time(folder, name):
     return os.path.getmtime(os.path.join(folder, name))
 
 
-def list_photos(folder, results):
+def list_photos(folder, results, favourites=frozenset()):
     """All photos, newest first, together with what was found in them."""
     photos = []
     for name in os.listdir(folder):
@@ -54,6 +55,7 @@ def list_photos(folder, results):
             "result": found["result"],
             "sightings": found["sightings"],
             "confirmed": found.get("confirmed", False),
+            "favourite": name in favourites,
         })
     photos.sort(key=lambda p: (p["epoch"], p["name"]), reverse=True)
     return photos
@@ -63,7 +65,9 @@ def filter_photos(photos, species="", show=""):
     if species:
         photos = [p for p in photos if p["result"] == "bird"
                   and any(s["species"] == species for s in p["sightings"])]
-    if show in SHOW_FILTERS:
+    if show == "favourites":
+        photos = [p for p in photos if p["favourite"]]
+    elif show in SHOW_FILTERS:
         states = SHOW_FILTERS[show][1]
         photos = [p for p in photos if p["result"] in states]
     return photos
@@ -126,6 +130,14 @@ def species_in(photo):
     return {s["species"] for s in photo["sightings"]}
 
 
+def best_first(photos, species):
+    """Photos of a species: favourites first, then the clearest matches, then the newest."""
+    def rank(photo):
+        match = max(s["confidence"] for s in photo["sightings"] if s["species"] == species)
+        return photo["favourite"], match, photo["epoch"]
+    return sorted(photos, key=rank, reverse=True)
+
+
 def life_list(photos):
     """Every identified species with photo count, first and last visit."""
     birds = {}
@@ -135,12 +147,13 @@ def life_list(photos):
                 "species": sighting["species"],
                 "scientific_name": sighting["scientific_name"],
                 "names": set(), "first": photo["time"], "last": photo["time"],
-                "best": photo["name"], "confidence": 0})
+                "best": photo["name"], "rank": (False, 0)})
             bird["names"].add(photo["name"])
             bird["first"] = min(bird["first"], photo["time"])
             bird["last"] = max(bird["last"], photo["time"])
-            if sighting["confidence"] > bird["confidence"]:
-                bird["best"], bird["confidence"] = photo["name"], sighting["confidence"]
+            rank = (photo["favourite"], sighting["confidence"])
+            if rank > bird["rank"]:
+                bird["best"], bird["rank"] = photo["name"], rank
     for bird in birds.values():
         bird["photos"] = len(bird.pop("names"))
     return sorted(birds.values(), key=lambda b: (-b["photos"], b["species"]))

@@ -40,6 +40,8 @@ the next time a photo is deleted or the server starts.
 
 To delete many at once, choose **Select photos** on the History page. Shift-click selects a range.
 
+Star a photo to keep it as a favourite. Favourites are never removed by a bulk delete, only one at a time.
+
 ### Species detection
 
 The server identifies birds in the background after each upload, and also checks photos you already have.

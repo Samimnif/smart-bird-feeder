@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block content %}
+<p><a href="{{ url_for('birds_page') }}">All birds</a></p>
+<div class="live">
+  <a class="viewfinder" href="{{ url_for('photo_page', filename=photos[0].name, species=bird.species) }}">{{ m.image(photos[0], lazy=false) }}</a>
+  <div class="readout">
+    <h1>{{ bird.species }}</h1>
+    <p><i lang="la">{{ bird.scientific_name }}</i></p>
+    <dl class="facts">
+      <div><dt>Photos</dt><dd>{{ bird.photos }}</dd></div>
+      <div><dt>Days seen</dt><dd>{{ days_seen }}</dd></div>
+      <div><dt>Busiest hour</dt><dd>{{ stats.peak }}</dd></div>
+      <div><dt>First seen</dt><dd>{{ bird.first.strftime('%d %b %Y') }}</dd></div>
+      <div><dt>Last seen</dt><dd>{{ bird.last.strftime('%d %b %Y') }}</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="button primary" href="{{ url_for('history', species=bird.species) }}">All {{ bird.species }} photos</a>
+      <a class="button" href="https://en.wikipedia.org/wiki/{{ bird.scientific_name | replace(' ', '_') }}" rel="noreferrer">Read on Wikipedia</a>
+    </div>
+  </div>
+</div>
+
+<div class="panels">
+  <section class="panel" aria-labelledby="hours-title">
+    <h2 id="hours-title">When it visits</h2>
+    <p class="quiet-text">Photos by hour of the day</p>
+    <div class="chart" data-chart="hours"></div>
+  </section>
+  <section class="panel" aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Since the first visit</h2>
+    <p class="quiet-text">Photos per {{ stats.unit }}</p>
+    <div class="chart" data-chart="timeline"></div>
+  </section>
+</div>
+
+{% if photos | length > 1 %}
+<section aria-labelledby="best-title">
+  <h2 id="best-title">Best photos</h2>
+  <p class="quiet-text">Your favourites first, then the clearest matches.</p>
+  <ul class="photo-grid">{% for photo in photos[1:] %}{{ m.card(photo, {'species': bird.species}) }}{% endfor %}</ul>
+</section>
+{% endif %}
+
+<script type="application/json" id="chart-data">{{ stats.charts | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}

@@ -51,7 +51,7 @@
       <tbody>
         {% for bird in stats.birds %}
         <tr>
-          <th scope="row"><a class="life-bird" href="{{ url_for('history', species=bird.species) }}"><img src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy"><span>{{ bird.species }}<br><i lang="la">{{ bird.scientific_name }}</i></span></a></th>
+          <th scope="row"><a class="life-bird" href="{{ url_for('species_page', species=bird.species) }}"><img src="{{ url_for('static', filename='uploads/' + bird.best) }}" alt="" loading="lazy"><span>{{ bird.species }}<br><i lang="la">{{ bird.scientific_name }}</i></span></a></th>
           <td class="number">{{ bird.photos }}</td>
           <td>{{ bird.first.strftime('%d %b %Y') }}</td>
           <td>{{ bird.last.strftime('%d %b %Y, %H:%M') }}</td>
