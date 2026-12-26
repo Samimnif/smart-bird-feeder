@@ -20,3 +20,29 @@ Here are some snapshots of the current webserver
 ### Stats Page
 ![stats page](/zreadme/stats-sc.png)
 ![Demo stats page](/zreadme/stats.png)
+
+## Running the web server
+
+Needs Python 3.11+ on a 64-bit system (Raspberry Pi OS 64-bit, Linux, Windows or an Apple Silicon Mac).
+
+```bash
+cd webserver-app
+pip install -r requirements.txt
+python download_models.py
+python app.py
+```
+
+### Species detection
+
+The server identifies birds in the background after each upload, and also checks photos you already have.
+Results appear on the History and Stats pages:
+
+- **Species name:** the bird was identified.
+- **Maybe / Unknown bird:** there is probably a bird, but the species is a guess. These are left out of the species counts.
+- **No bird:** likely a false trigger.
+
+For better results, copy `species.example.txt` to `species.txt` and list the birds in your area.
+To test a single photo, run `python species_detector.py photo.jpg`.
+
+Counts are photos, not individual birds, so one long visit can add several.
+The models are from [Google Coral](https://github.com/google-coral/test_data) (Apache 2.0).

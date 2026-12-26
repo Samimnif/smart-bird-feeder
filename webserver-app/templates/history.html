@@ -7,17 +7,28 @@
   <button class="btn btn-outline-danger" onclick="toggleDeleteButtons()">Edit</button>
 </div>
 
+{% if species_list %}
+<form method="get" class="mb-3" style="max-width: 20rem;">
+  <select name="species" class="form-select" aria-label="Filter by species" onchange="this.form.submit()">
+    <option value="">All photos</option>
+    {% for name in species_list %}
+    <option value="{{ name }}" {% if name == species %}selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+  </select>
+</form>
+{% endif %}
+
 <nav aria-label="...">
   <ul class="pagination">
     <li class="page-item {% if page == 1 %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page-1) }}">Previous</a>
+      <a class="page-link" href="{{ url_for('history', page=page-1, species=species or none) }}">Previous</a>
     </li>
     {% for i in range(1, total+1)%}
     <li class="page-item {% if i == page %}active{% endif %}"><a class="page-link"
-        href="{{ url_for('history', page=i) }}">{{ i }}</a></li>
+        href="{{ url_for('history', page=i, species=species or none) }}">{{ i }}</a></li>
     {% endfor %}
     <li class="page-item {% if not has_next %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page+1) }}">Next</a>
+      <a class="page-link" href="{{ url_for('history', page=page+1, species=species or none) }}">Next</a>
     </li>
   </ul>
 </nav>
@@ -29,6 +40,23 @@
       <img src="{{ url_for('static', filename='uploads/' + file.name) }}" class="card-img">
       <div class="card-img-overlay "><!-- d-flex flex-column justify-content-end -->
         <h5 class="card-title">Captured: {{ file.timestamp }}</h5>
+        {% if not file.detection %}
+        <span class="badge text-bg-light">Not checked yet</span>
+        {% elif file.detection.result == 'no_bird' %}
+        <span class="badge text-bg-secondary">No bird</span>
+        {% elif file.detection.result == 'error' %}
+        <span class="badge text-bg-danger">Could not read photo</span>
+        {% elif not file.detection.sightings %}
+        <span class="badge text-bg-warning">Unknown bird</span>
+        {% else %}
+        {% for bird in file.detection.sightings %}
+        {% if file.detection.result == 'bird' %}
+        <span class="badge text-bg-success" title="{{ bird.scientific_name }}">{{ bird.species }} {{ (bird.confidence * 100) | round | int }}%</span>
+        {% else %}
+        <span class="badge text-bg-warning" title="{{ bird.scientific_name }}">Maybe {{ bird.species }} {{ (bird.confidence * 100) | round | int }}%</span>
+        {% endif %}
+        {% endfor %}
+        {% endif %}
         <button class="btn btn-danger btn-sm mt-2 delete-btn d-none"
           onclick="deleteImage('{{ file.name }}')">Delete</button>
       </div>
@@ -39,10 +67,10 @@
 
 <!-- <div class="d-flex justify-content-center mt-4">
   {% if has_next %}
-  <a href="{{ url_for('history', page=page+1) }}" class="btn btn-primary">Next Page</a>
+  <a href="{{ url_for('history', page=page+1, species=species or none) }}" class="btn btn-primary">Next Page</a>
   {% endif %}
   {% if page > 1 %}
-  <a href="{{ url_for('history', page=page-1) }}" class="btn btn-secondary ms-2">Previous Page</a>
+  <a href="{{ url_for('history', page=page-1, species=species or none) }}" class="btn btn-secondary ms-2">Previous Page</a>
   {% endif %}
 </div> -->
 

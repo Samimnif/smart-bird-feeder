@@ -5,6 +5,7 @@ import base64
 import datetime
 import uuid
 from sql_database import *
+from detection_worker import DetectionWorker
 
 app = Flask(__name__)
 
@@ -13,6 +14,15 @@ app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16 MB limit
 
 db = VoltageDB()
+detections = DetectionDB()
+
+
+def load_detector():
+    from species_detector import SpeciesDetector
+    return SpeciesDetector()
+
+
+worker = DetectionWorker(UPLOAD_FOLDER, detections, load_detector)
 
 # Allowed image extensions
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
@@ -67,7 +77,9 @@ def stats_page():
         hourly_stats_past_day=hourly_stats_past_day,
         daily_stats_past_week=daily_stats_past_week,
         voltages_24h=voltages_24h,
-        voltages_7d=voltages_7d
+        voltages_7d=voltages_7d,
+        species_counts=detections.get_species_counts(),
+        result_counts=detections.get_result_counts()
     ) 
 
 @app.route('/upload_voltage', methods=['POST'])
@@ -107,27 +119,36 @@ def upload_voltage():
 def history():
     page = int(request.args.get('page', 1))
     per_page = 99
+    species = request.args.get('species', '')
+    results = detections.get_results()
     files = []
 
     for filename in sorted(os.listdir(UPLOAD_FOLDER), reverse=True):
         if filename.endswith(".jpeg") or filename.endswith(".png"):
+            result = results.get(filename)
+            if species and not (result and result['result'] == 'bird' and
+                                any(s['species'] == species for s in result['sightings'])):
+                continue
             path = os.path.join(UPLOAD_FOLDER, filename)
             timestamp = datetime.datetime.fromtimestamp(os.path.getctime(path)).strftime('%Y-%m-%d %H:%M:%S')
-            files.append({'name': filename, 'timestamp': timestamp})
+            files.append({'name': filename, 'timestamp': timestamp, 'detection': result})
 
     total = len(files)
     start = (page - 1) * per_page
     end = start + per_page
     has_next = end < total
 
-    total_pages = total//per_page
+    total_pages = max(1, -(-total // per_page))  # round up
 
-    return render_template('history.html', files=files[start:end], page=page, has_next=has_next, total=total_pages)
+    return render_template('history.html', files=files[start:end], page=page, has_next=has_next, total=total_pages,
+                           species=species,
+                           species_list=sorted(name for name, _ in detections.get_species_counts()))
 
 @app.route('/delete/<filename>', methods=['DELETE'])
 def delete_file(filename):
     try:
         os.remove(os.path.join(UPLOAD_FOLDER, filename))
+        detections.delete_result(filename)
         return jsonify({'success': True})
     except Exception as e:
         print(f"Error deleting file: {e}")
@@ -152,10 +173,12 @@ def upload_file():
         file_name = f"image_{current_time}_{unique_id}.jpeg"
         file_path = os.path.join(UPLOAD_FOLDER, file_name)
 
-        # Save the decoded image data to a file
-        with open(file_path, 'wb') as f:
+        # Save under a temporary name first, so detection never reads half a photo
+        with open(file_path + '.tmp', 'wb') as f:
             f.write(image_data)
-        
+        os.replace(file_path + '.tmp', file_path)
+        worker.wake()
+
         file_path = os.path.join(UPLOAD_FOLDER+"/current", "now.jpeg")
 
         # Save the decoded image data to a file
@@ -191,4 +214,8 @@ def upload_gif():
     return jsonify({"message": "File uploaded successfully!", "file_name": file_name}), 200
 
 if __name__ == '__main__':
-    app.run(host="0.0.0.0",port="5000",debug=True)
+    DEBUG = True
+    # In debug mode Flask runs this file twice; only the second process serves requests.
+    if not DEBUG or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+        worker.start()
+    app.run(host="0.0.0.0",port="5000",debug=DEBUG)

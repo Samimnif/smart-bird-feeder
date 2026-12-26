@@ -2,6 +2,24 @@
 {% block content %}
 <h1 class="display-4">Stats</h1>
 <p class="lead">View image upload statistics.</p>
+<h2 class="h4 mt-4">Birds</h2>
+{% if species_counts %}
+<table class="table" style="max-width: 40rem;">
+  <thead><tr><th>Species</th><th class="text-end">Photos</th></tr></thead>
+  <tbody>
+    {% for name, photos in species_counts %}
+    <tr>
+      <td><a href="{{ url_for('history', species=name) }}">{{ name }}</a></td>
+      <td class="text-end">{{ photos }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No birds identified yet.</p>
+{% endif %}
+<p class="text-body-secondary">Unsure: {{ result_counts.get('unsure', 0) }} photos, no bird: {{ result_counts.get('no_bird', 0) }} photos</p>
+
 <div class="row mt-4">
   <!-- Battery Voltage Over Time (Last 24 Hours) -->
   <div class="col-md-6">

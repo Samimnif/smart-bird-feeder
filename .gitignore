@@ -1,0 +1,5 @@
+__pycache__/
+.venv/
+webserver-app/models/
+webserver-app/battery_data.db
+webserver-app/species.txt
