@@ -39,6 +39,9 @@ In an ESP-IDF terminal, in this folder:
 idf.py menuconfig
 ```
 
+If you built an earlier version of this firmware, delete your old `sdkconfig` first, because the
+flash layout has changed.
+
 Open **Bird feeder** and set the Wi-Fi name, password and server address. They are saved in
 `sdkconfig`, which git ignores. For the first test, also turn on **Never sleep**.
 
@@ -60,6 +63,34 @@ LEDs left on by CircuitPython go out.
 
 It is night from 19:00 to 8:00 by default, and the feeder then goes to sleep right after its
 first contact with the server. Set both hours to the same value to test in the evening.
+
+## Update over Wi-Fi
+
+The first installation has to be done over USB. After that, build the new version and copy it to
+the web server (use your own user, address and folder):
+
+```bash
+idf.py build
+```
+
+```bash
+ssh pi@192.168.68.85 mkdir -p smart-bird-feeder/webserver-app/firmware
+```
+
+```bash
+scp build/bird_feeder.bin pi@192.168.68.85:smart-bird-feeder/webserver-app/firmware/
+```
+
+The feeder installs it the next time it contacts the server: after a visit, with its regular
+battery report (every hour by default), or in the morning. To do it right away, press the shutter
+button by day. The Stats page shows whether the camera is up to date.
+
+- A new version must reach the server after installing. If it cannot, for example because of a
+  wrong Wi-Fi password, the feeder returns to the previous version and does not try that file again.
+- Updates wait while the battery is below 3.6 V.
+- Always build with the same `sdkconfig`, because the Wi-Fi settings are part of the firmware file.
+  For the same reason, anyone who can open the web server can read the Wi-Fi password from it. Keep
+  the server inside your home network.
 
 ## Settings worth trying
 

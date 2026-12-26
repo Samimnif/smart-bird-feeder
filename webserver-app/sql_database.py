@@ -20,7 +20,23 @@ class VoltageDB:
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS camera_firmware (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    running TEXT NOT NULL
+                )
+            ''')
             conn.commit()
+
+    def set_camera_firmware(self, running: str):
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO camera_firmware VALUES (1, ?)", (running,))
+
+    def get_camera_firmware(self) -> str:
+        """Identity of the firmware the camera last reported, or None."""
+        with self._connect() as conn:
+            row = conn.execute("SELECT running FROM camera_firmware").fetchone()
+            return row[0] if row else None
 
     def insert_voltage(self, voltage: float):
         with self._connect() as conn:

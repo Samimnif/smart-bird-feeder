@@ -18,5 +18,9 @@ typedef enum {
 send_t network_send_photo(const photo_t *photo, int battery_mv);
 send_t network_send_battery(int battery_mv);
 
+// Firmware the server offers, or an empty string
+const char *network_offered_firmware(void);
+bool network_download_firmware(void);
+
 // Local time as reported by the server: seconds since midnight, or -1 if not known yet
 int network_local_time(void);

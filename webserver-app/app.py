@@ -1,12 +1,14 @@
 import functools
 import os
-from flask import Flask, abort, render_template, request, redirect, url_for, flash, jsonify
+import re
+from flask import Flask, abort, render_template, request, redirect, send_file, url_for, flash, jsonify
 from werkzeug.utils import secure_filename
 import base64
 import datetime
 import uuid
 from sql_database import *
 from detection_worker import DetectionWorker
+import camera_firmware
 import gallery
 
 app = Flask(__name__)
@@ -85,7 +87,9 @@ def stats_page():
     stats = gallery.build_stats(get_photos(), days)
     stats['charts']['battery'] = db.get_history(days)
     return render_template('stats.html', title="Stats", stats=stats, ranges=gallery.RANGES,
-                           selected=selected, battery=db.get_latest())
+                           selected=selected, battery=db.get_latest(),
+                           firmware=camera_firmware.read_firmware(),
+                           running=db.get_camera_firmware())
 
 
 @app.route('/upload_voltage', methods=['POST'])
@@ -293,12 +297,25 @@ def upload_file():
 
 
 @app.after_request
-def add_local_time(response):
-    """The camera sets its clock from this. It is local time, so it needs no time zone."""
+def inform_camera(response):
+    """Tell the camera the time (local, so it needs no time zone) and the firmware on offer."""
     if request.path in ('/upload', '/upload_voltage'):
         now = datetime.datetime.now().astimezone()
         response.headers['X-Local-Time'] = int(now.timestamp() + now.utcoffset().total_seconds())
+        firmware = camera_firmware.read_firmware()
+        if firmware:
+            response.headers['X-Firmware'] = firmware['id']
+        running = request.headers.get('X-Firmware-Running', '')
+        if re.fullmatch(r'[0-9a-f]{16}', running):
+            db.set_camera_firmware(running)
     return response
+
+
+@app.route('/firmware.bin')
+def firmware_file():
+    if not camera_firmware.read_firmware():
+        abort(404)
+    return send_file(camera_firmware.FILE, mimetype='application/octet-stream')
 
 
 @app.route('/upload_gif', methods=['POST'])

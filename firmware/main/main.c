@@ -12,6 +12,7 @@
 #include "network.h"
 #include "schedule.h"
 #include "sdkconfig.h"
+#include "update.h"
 
 static const char *TAG = "feeder";
 
@@ -19,6 +20,8 @@ static const char *TAG = "feeder";
 #define RETRY_MS (5 * 60 * 1000)
 #define REPORT_MS (CONFIG_FEEDER_REPORT_MINUTES * 60 * 1000LL)
 #define LOW_BATTERY_SLEEP_S (3 * 3600)
+#define UPDATE_BATTERY_MV 3600          // an update needs some reserve
+#define CONFIRM_ATTEMPTS 4
 #define NO_BATTERY_MV 2500              // on USB without a battery, or a failed reading
 
 static photo_t queue[QUEUE_SIZE];
@@ -44,7 +47,7 @@ static bool battery_low(int mv)
 }
 
 // Send waiting photos, or just the battery voltage if there are none
-static void contact_server(void)
+static bool contact_server(void)
 {
     const int battery = board_battery_mv();
     ESP_LOGI(TAG, "Battery %d mV, %d photos to send", battery, queued);
@@ -60,6 +63,12 @@ static void contact_server(void)
         }
         ok = result != SEND_RETRY;
     }
+    if (ok) {
+        update_confirm();
+        if (battery < NO_BATTERY_MV || battery >= UPDATE_BATTERY_MV) {
+            update_install();
+        }
+    }
     network_down();
 
     no_retry_before = ok ? 0 : now_ms() + RETRY_MS;
@@ -69,6 +78,7 @@ static void contact_server(void)
         ESP_LOGW(TAG, "Battery low");
         board_deep_sleep(LOW_BATTERY_SLEEP_S);
     }
+    return ok;
 }
 
 static void photograph(void)
@@ -120,7 +130,12 @@ void app_main(void)
     if (camera_init() != ESP_OK) {
         ESP_LOGE(TAG, "Camera not found, trying again with the next photo");
     }
-    contact_server();  // also sets the clock
+    for (int i = 1; !contact_server() && update_unconfirmed(); i++) {
+        if (i == CONFIRM_ATTEMPTS) {
+            update_undo();
+        }
+        board_sleep(30 * 1000, -1);
+    }
 
     for (;;) {
         sleep_if_night();

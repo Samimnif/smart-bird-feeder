@@ -9,6 +9,7 @@
 #include "esp_attr.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
+#include "esp_https_ota.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
@@ -17,6 +18,7 @@
 #include "freertos/event_groups.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
+#include "update.h"
 
 static const char *TAG = "network";
 
@@ -24,10 +26,12 @@ static const char *TAG = "network";
 #define FAILED    BIT1
 #define CONNECT_TIMEOUT_MS 8000
 #define SESSION_LIMIT_S 45  // a bad connection must not drain the battery
+#define DOWNLOAD_LIMIT_S 180
 
 static EventGroupHandle_t events;
 static esp_http_client_handle_t client;
 static esp_timer_handle_t session_timer;
+static char offered_firmware[FIRMWARE_ID_SIZE];
 
 // Kept in deep sleep. The system clock runs on local time, so no time zone is needed.
 static RTC_DATA_ATTR bool clock_set;
@@ -138,7 +142,12 @@ void network_down(void)
 
 static esp_err_t on_http(esp_http_client_event_t *event)
 {
-    if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "X-Local-Time") == 0) {
+    if (event->event_id != HTTP_EVENT_ON_HEADER) {
+        return ESP_OK;
+    }
+    if (strcasecmp(event->header_key, "X-Firmware") == 0) {
+        strlcpy(offered_firmware, event->header_value, sizeof(offered_firmware));
+    } else if (strcasecmp(event->header_key, "X-Local-Time") == 0) {
         const struct timeval now = {.tv_sec = strtoll(event->header_value, NULL, 10)};
         if (now.tv_sec > 1700000000) {
             settimeofday(&now, NULL);
@@ -173,7 +182,9 @@ static send_t post(const char *path, const char *type, const void *body, size_t 
     esp_http_client_set_header(client, "X-Battery-Voltage", number);
     snprintf(number, sizeof(number), "%lld", (long long)age_ms);
     esp_http_client_set_header(client, "X-Photo-Age-Ms", number);
+    esp_http_client_set_header(client, "X-Firmware-Running", update_running_id());
     esp_http_client_set_post_field(client, body, size);
+    offered_firmware[0] = 0;
 
     const esp_err_t error = esp_http_client_perform(client);
     const int status = esp_http_client_get_status_code(client);
@@ -202,6 +213,28 @@ send_t network_send_battery(int battery_mv)
     const int size = snprintf(json, sizeof(json), "{\"voltage\": %d.%03d}",
                               battery_mv / 1000, battery_mv % 1000);
     return post("/upload_voltage", "application/json", json, size, battery_mv, 0);
+}
+
+const char *network_offered_firmware(void)
+{
+    return offered_firmware;
+}
+
+bool network_download_firmware(void)
+{
+    esp_timer_stop(session_timer);
+    esp_timer_start_once(session_timer, DOWNLOAD_LIMIT_S * 1000000ULL);
+    const esp_http_client_config_t http = {
+        .url = CONFIG_FEEDER_SERVER_URL "/firmware.bin",
+        .timeout_ms = 8000,
+        .keep_alive_enable = true,
+    };
+    const esp_https_ota_config_t config = {.http_config = &http};
+    const esp_err_t error = esp_https_ota(&config);  // checks the file before using it
+    if (error != ESP_OK) {
+        ESP_LOGW(TAG, "Firmware download: %s", esp_err_to_name(error));
+    }
+    return error == ESP_OK;
 }
 
 int network_local_time(void)
