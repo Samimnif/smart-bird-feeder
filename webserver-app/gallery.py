@@ -1,6 +1,7 @@
 """Photo list, filters, undoable delete and statistics for the web pages."""
 import datetime
 import os
+import re
 import time
 from collections import Counter, defaultdict
 
@@ -24,6 +25,17 @@ RANGES = {
 }
 
 
+def photo_time(folder, name):
+    """Unix time of a photo. The name is used first, as copying changes the file's date."""
+    match = re.match(r"image_(\d{8}_\d{6})_", name)
+    if match:
+        try:
+            return datetime.datetime.strptime(match[1], "%Y%m%d_%H%M%S").timestamp()
+        except ValueError:
+            pass
+    return os.path.getmtime(os.path.join(folder, name))
+
+
 def list_photos(folder, results):
     """All photos, newest first, together with what was found in them."""
     photos = []
@@ -31,7 +43,7 @@ def list_photos(folder, results):
         if not name.lower().endswith(PHOTO_EXTENSIONS):
             continue
         try:
-            taken = os.path.getmtime(os.path.join(folder, name))
+            taken = photo_time(folder, name)
         except FileNotFoundError:
             continue
         found = results.get(name, {"result": "pending", "sightings": []})
@@ -41,6 +53,7 @@ def list_photos(folder, results):
             "time": datetime.datetime.fromtimestamp(taken),
             "result": found["result"],
             "sightings": found["sightings"],
+            "confirmed": found.get("confirmed", False),
         })
     photos.sort(key=lambda p: (p["epoch"], p["name"]), reverse=True)
     return photos

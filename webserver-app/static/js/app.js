@@ -98,7 +98,7 @@ if (justDeleted) {
 
 // ---- Keyboard on the photo page ----
 document.addEventListener('keydown', e => {
-  if (!byId('delete-photo') || dialog.open || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!byId('delete-photo') || dialog.open || e.target.matches('input, select, textarea') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const target = { ArrowLeft: 'newer', ArrowRight: 'older', Delete: 'delete-photo' }[e.key];
   if (target) byId(target)?.click();
 });

@@ -1,3 +1,4 @@
+import functools
 import os
 from flask import Flask, abort, render_template, request, redirect, url_for, flash, jsonify
 from werkzeug.utils import secure_filename
@@ -40,6 +41,23 @@ def current_filters():
     """The active filters, ready to be passed on in links."""
     filters = {'species': request.args.get('species', ''), 'show': request.args.get('show', '')}
     return {key: value for key, value in filters.items() if value}
+
+
+@functools.lru_cache(maxsize=1)
+def read_species_names():
+    """Every bird the model knows: common name -> scientific name."""
+    from species_detector import MODEL_DIR, SpeciesDetector
+    with open(os.path.join(MODEL_DIR, 'inat_bird_labels.txt'), encoding='utf-8') as f:
+        names = dict(reversed(SpeciesDetector._parse_label(line)) for line in f if line.strip())
+    names.pop('background', None)
+    return dict(sorted(names.items()))
+
+
+def species_names():
+    try:
+        return read_species_names()
+    except (ImportError, FileNotFoundError):
+        return {}  # models not installed
 
 
 @app.route('/')
@@ -107,7 +125,8 @@ def history():
 @app.route('/photo/<filename>')
 def photo_page(filename):
     filters = current_filters()
-    photos = gallery.filter_photos(get_photos(), **filters)
+    everything = get_photos()
+    photos = gallery.filter_photos(everything, **filters)
     index = next((i for i, p in enumerate(photos) if p['name'] == filename), None)
     if index is None:
         abort(404)
@@ -115,7 +134,40 @@ def photo_page(filename):
         'photo.html', title="Photo", photo=photos[index],
         newer=photos[index - 1] if index > 0 else None,
         older=photos[index + 1] if index + 1 < len(photos) else None,
-        position=index + 1, count=len(photos), filters=filters)
+        position=index + 1, count=len(photos), filters=filters,
+        species_names=species_names(),
+        regulars=[b['species'] for b in gallery.life_list(everything)[:6]],
+        problem=request.args.get('problem'))
+
+
+@app.route('/identify/<filename>', methods=['POST'])
+def identify(filename):
+    """Save what a person says is in the photo."""
+    filters = current_filters()
+    before = [p['name'] for p in gallery.filter_photos(get_photos(), **filters)]
+    if filename not in before:
+        abort(404)
+
+    action = request.form.get('action')
+    if action == 'reset':
+        detections.delete_correction(filename)
+    elif action == 'no_bird':
+        detections.save_correction(filename, '', '')
+    else:
+        typed = (request.form.get('regular') or request.form.get('species', '')).strip()
+        names = {name.lower(): name for name in species_names()}
+        if typed.lower() not in names:
+            return redirect(url_for('photo_page', filename=filename, problem=typed or ' ', **filters))
+        species = names[typed.lower()]
+        detections.save_correction(filename, species, species_names()[species])
+
+    # If the photo no longer matches the filter, continue with the next one
+    after = {p['name'] for p in gallery.filter_photos(get_photos(), **filters)}
+    index = before.index(filename)
+    for name in [filename, *before[index + 1:], *reversed(before[:index])]:
+        if name in after:
+            return redirect(url_for('photo_page', filename=name, **filters))
+    return redirect(url_for('history'))
 
 
 @app.errorhandler(404)

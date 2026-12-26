@@ -44,7 +44,8 @@ The server identifies birds in the background after each upload, and also checks
 Results appear on the History and Stats pages:
 
 - **Species name:** the bird was identified.
-- **Maybe / Unknown bird:** there is probably a bird, but the species is a guess. These are left out of the species counts.
+- **Maybe / Unknown visitor:** someone is there, but the species is a guess or can't be told. These are left out of the species counts.
+  Open the photo to name the bird yourself. Your names count in the stats and are never overwritten.
 - **No bird:** likely a false trigger.
 
 For better results, copy `species.example.txt` to `species.txt` and list the birds in your area.

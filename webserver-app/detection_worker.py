@@ -4,6 +4,8 @@ import os
 import threading
 import traceback
 
+from gallery import photo_time
+
 PHOTO_EXTENSIONS = (".jpeg", ".jpg", ".png")
 RESCAN_SECONDS = 60
 
@@ -45,16 +47,16 @@ class DetectionWorker:
             for name in os.listdir(self.folder):
                 if name.lower().endswith(PHOTO_EXTENSIONS) and name not in done:
                     try:
-                        mtime = os.path.getmtime(os.path.join(self.folder, name))
+                        taken = photo_time(self.folder, name)
                     except FileNotFoundError:
                         continue
-                    pending.append((mtime, name))
+                    pending.append((taken, name))
             if not pending:
                 return
             # One photo at a time, so a new upload goes ahead of a long backlog.
             self._process(detector, *max(pending))
 
-    def _process(self, detector, mtime, name):
+    def _process(self, detector, taken, name):
         path = os.path.join(self.folder, name)
         try:
             result, sightings = detector.analyze(path)
@@ -63,7 +65,7 @@ class DetectionWorker:
         except Exception as e:
             print(f"Could not analyze {name}: {e}", flush=True)
             result, sightings = "error", []
-        captured_at = datetime.datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M:%S")
+        captured_at = datetime.datetime.fromtimestamp(taken).strftime("%Y-%m-%d %H:%M:%S")
         self.db.save_result(name, captured_at, result, detector.version, sightings)
         if not os.path.exists(path):
             self.db.delete_result(name)

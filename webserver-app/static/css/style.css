@@ -156,6 +156,14 @@ main > article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25
 kbd { padding: .1rem .4rem; border: 1px solid var(--control); border-radius: 4px; font: inherit; }
 @media (hover: none) { .shortcuts { display: none; } }
 
+.identify { display: grid; gap: .8rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.identify-row { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.identify label { flex: 0 1 20rem; }
+.identify input { display: block; width: 100%; min-height: 2.75rem; padding: .4rem .7rem; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: 6px; }
+.identify input::placeholder { color: var(--ink-2); opacity: 1; }
+.identify input[aria-invalid] { border: 2px solid var(--danger); }
+.problem { color: var(--danger); }
+
 /* Stats */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 1.25rem 2rem; margin: 0; padding: 1.25rem 0; border-block: 1px solid var(--line); }
 .tiles dt { color: var(--ink-2); }

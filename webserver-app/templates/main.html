@@ -10,7 +10,7 @@
       <h1>{{ m.describe(latest) }}</h1>
       {% if latest.sightings %}
       <p><i lang="la">{{ latest.sightings[0].scientific_name }}</i></p>
-      <div class="match"><span style="width: {{ (latest.sightings[0].confidence * 100) | round }}%"></span></div>
+      {% if not latest.confirmed %}<div class="match"><span style="width: {{ (latest.sightings[0].confidence * 100) | round }}%"></span></div>{% endif %}
       <p class="quiet-text">{{ m.confidence(latest) }}</p>
       {% endif %}
       <div class="actions">

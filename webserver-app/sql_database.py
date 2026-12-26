@@ -74,6 +74,14 @@ class DetectionDB:
                     confidence REAL NOT NULL
                 )
             ''')
+            # What a person said is in the photo; an empty species means no bird.
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS correction (
+                    filename TEXT PRIMARY KEY,
+                    species TEXT NOT NULL,
+                    scientific_name TEXT NOT NULL
+                )
+            ''')
             conn.execute("CREATE INDEX IF NOT EXISTS sighting_filename ON sighting (filename)")
 
     @contextmanager
@@ -107,8 +115,19 @@ class DetectionDB:
             conn.execute("DELETE FROM sighting WHERE filename = ?", (filename,))
             conn.execute("DELETE FROM photo_result WHERE filename = ?", (filename,))
 
+    def save_correction(self, filename: str, species: str, scientific_name: str):
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO correction VALUES (?, ?, ?)",
+                         (filename, species, scientific_name))
+
+    def delete_correction(self, filename: str):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM correction WHERE filename = ?", (filename,))
+
     def get_results(self) -> dict:
-        """filename -> {'result': ..., 'sightings': [{'species', 'confidence'}, ...]}"""
+        """filename -> {'result': ..., 'sightings': [{'species', 'confidence'}, ...]}
+
+        Corrections made by a person replace what the models found."""
         with self._connect() as conn:
             results = {
                 filename: {"result": result, "sightings": []}
@@ -119,4 +138,11 @@ class DetectionDB:
                 results[filename]["sightings"].append({
                     "species": species, "scientific_name": scientific_name,
                     "confidence": confidence})
+            for filename, species, scientific_name in conn.execute(
+                    "SELECT filename, species, scientific_name FROM correction"):
+                results[filename] = {
+                    "result": "bird" if species else "no_bird",
+                    "confirmed": True,
+                    "sightings": [{"species": species, "scientific_name": scientific_name,
+                                   "confidence": 1.0}] if species else []}
             return results

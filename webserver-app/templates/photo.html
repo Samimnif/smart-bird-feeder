@@ -22,7 +22,7 @@
     <div>
       <h1>{{ m.describe(photo) }}</h1>
       <p><time datetime="{{ photo.time.isoformat(timespec='seconds') }}">{{ photo.time.strftime('%A %d %B %Y, %H:%M') }}</time></p>
-      {% if photo.result == 'unsure' %}<p>There is probably a bird here, but the species is uncertain.</p>
+      {% if photo.result == 'unsure' %}<p>Someone is at the feeder, but the feeder can't tell who. Do you know?</p>
       {% elif photo.result == 'pending' %}<p>The feeder hasn't looked at this photo yet. Reload in a moment.</p>{% endif %}
     </div>
     {% if photo.sightings %}
@@ -30,13 +30,38 @@
       {% for bird in photo.sightings %}
       <li>
         <strong>{{ bird.species }}</strong> <i lang="la">{{ bird.scientific_name }}</i>
-        <div class="match"><span style="width: {{ (bird.confidence * 100) | round }}%"></span></div>
-        <span class="quiet-text">{{ (bird.confidence * 100) | round | int }}% match{% if photo.result == 'bird' %} · <a href="{{ url_for('history', species=bird.species) }}">More photos of this species</a>{% endif %}</span>
+        {% if photo.confirmed %}<span class="quiet-text">Named by you{% else %}<div class="match"><span style="width: {{ (bird.confidence * 100) | round }}%"></span></div>
+        <span class="quiet-text">{{ (bird.confidence * 100) | round | int }}% match{% endif %}{% if photo.result == 'bird' %} · <a href="{{ url_for('history', species=bird.species) }}">More photos of this species</a>{% endif %}</span>
       </li>
       {% endfor %}
     </ul>
     {% endif %}
   </div>
+
+  {% if species_names %}
+  {% set identify_url = url_for('identify', filename=photo.name, **filters) %}
+  <section class="identify" aria-labelledby="identify-title">
+    <h2 id="identify-title">{{ 'Change the name' if photo.result == 'bird' else 'Who is this?' }}</h2>
+    {% if regulars %}
+    <form method="post" action="{{ identify_url }}" class="segments" aria-label="Regular visitors">
+      {% for name in regulars %}<button class="button" name="regular" value="{{ name }}">{{ name }}</button>{% endfor %}
+    </form>
+    {% endif %}
+    <form method="post" action="{{ identify_url }}">
+    <div class="identify-row">
+      <label>{{ 'Another species' if regulars else 'Species' }}
+        <input name="species" list="species-names" autocomplete="off" placeholder="Start typing a name"
+          {% if problem %}value="{{ problem | trim }}" aria-invalid="true" aria-describedby="species-problem" autofocus{% endif %}>
+      </label>
+      <button class="button primary" name="action" value="save">Save name</button>
+      <button class="button" name="action" value="no_bird">No bird here</button>
+      {% if photo.confirmed %}<button class="button quiet" name="action" value="reset">Use the automatic result</button>{% endif %}
+    </div>
+    {% if problem %}<p id="species-problem" class="problem">{{ 'Choose a name from the list, for example House Sparrow.' if problem | trim else 'Type or choose a species first.' }}</p>{% endif %}
+    <datalist id="species-names">{% for name in species_names %}<option>{{ name }}</option>{% endfor %}</datalist>
+    </form>
+  </section>
+  {% endif %}
   <p class="quiet-text shortcuts">Keyboard: <kbd>←</kbd> newer, <kbd>→</kbd> older, <kbd>Delete</kbd> removes the photo.</p>
 </article>
 {% endblock %}

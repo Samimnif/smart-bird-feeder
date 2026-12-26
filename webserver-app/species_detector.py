@@ -19,14 +19,16 @@ MODEL_DIR = os.path.join(HERE, "models")
 SPECIES_FILE = os.path.join(HERE, "species.txt")
 
 # Increase this when the detection logic changes, so old photos are re-checked.
-LOGIC_VERSION = "1"
+LOGIC_VERSION = "2"
 
 # Photo results
 BIRD = "bird"          # at least one bird was identified
-UNSURE = "unsure"      # probably a bird, but the species is only a guess
+UNSURE = "unsure"      # someone is there, but the species is a guess or unknown
 NO_BIRD = "no_bird"
 
 # Detector class numbers (COCO)
+COCO_PERSON = 0
+COCO_BENCH = 14              # often seen in lawns and window sills
 COCO_BIRD = 15
 COCO_OTHER_ANIMALS = range(16, 25)  # cat, dog, horse ... giraffe
 
@@ -36,6 +38,9 @@ MIN_GUESS_SCORE = 0.15      # below this, don't even show a guess
 MIN_CLOSEUP_SCORE = 0.6     # classifier: stricter when the detector saw no bird
 MIN_ANIMAL_SCORE = 0.3
 MIN_CLOSEUP_AREA = 0.25     # fraction of the photo
+MIN_VISITOR_SCORE = 0.15    # low on purpose: better unsure than a hidden bird
+MIN_VISITOR_AREA = 0.06
+MIN_SURE_OTHER_SCORE = 0.7
 CROP_PADDING = 0.1
 MAX_BIRDS = 5
 
@@ -167,18 +172,34 @@ class SpeciesDetector:
                 return BIRD, sure
             return UNSURE, guesses
 
-        # The detector often calls an extreme close-up of a bird a dog or a cat,
-        # so let the classifier decide on the whole photo.
+        # Birds this close are often cut off or backlit. The detector then takes them for
+        # a dog, a person or an object, so use its find but not its name for it.
         label, score, is_some_bird = self._classify(image)
-        if not is_some_bird:
-            return NO_BIRD, []
-        if label == self.background or score < MIN_CLOSEUP_SCORE:
-            return UNSURE, []  # a bird that is not listed in species.txt
-        closeup = any(
-            cls in COCO_OTHER_ANIMALS and s >= MIN_ANIMAL_SCORE
-            and (box[2] - box[0]) * (box[3] - box[1]) >= MIN_CLOSEUP_AREA
-            for cls, s, box in objects)
-        return (BIRD if closeup else UNSURE), [self._sighting(label, score)]
+        if not self._has_visitor(objects):
+            if not is_some_bird:
+                return NO_BIRD, []
+            guess = label != self.background and score >= MIN_CLOSEUP_SCORE
+            return UNSURE, [self._sighting(label, score)] if guess else []
+        if label != self.background and score >= MIN_CLOSEUP_SCORE:
+            return BIRD, [self._sighting(label, score)]
+        if label == self.background and any(
+                (cls == COCO_PERSON or cls in COCO_OTHER_ANIMALS) and s >= MIN_SURE_OTHER_SCORE
+                for cls, s, _ in objects):
+            return NO_BIRD, []  # clearly a cat, a person ...
+        return UNSURE, []
+
+    @staticmethod
+    def _has_visitor(objects):
+        """Is something large in front of the camera?"""
+        for cls, score, (left, top, right, bottom) in objects:
+            area = (right - left) * (bottom - top)
+            if cls in COCO_OTHER_ANIMALS and score >= MIN_ANIMAL_SCORE and area >= MIN_CLOSEUP_AREA:
+                return True
+            # Visitors stand in front of the camera, so they reach the bottom edge
+            if (cls != COCO_BENCH and score >= MIN_VISITOR_SCORE and bottom >= 0.95
+                    and MIN_VISITOR_AREA <= area <= 0.9):
+                return True
+        return False
 
 
 if __name__ == "__main__":
