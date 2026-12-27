@@ -39,7 +39,7 @@
   {% call tile('Species', stats.birds | length) %}{% if stats.new_species %}New: {{ stats.new_species[:3] | join(', ') }}{% if stats.new_species | length > 3 %} and {{ stats.new_species | length - 3 }} more{% endif %}{% else %}identified{% endif %}{% endcall %}
   {% call tile('Busiest hour', stats.peak or '–') %}{{ 'most bird photos' if stats.peak else 'no birds yet' }}{% endcall %}
   {% call tile('False triggers', ((100 * stats.false_triggers / stats.checked) | round | int) ~ '%' if stats.checked else '–') %}{% if stats.false_triggers %}<a href="{{ url_for('history', show='no_bird') }}">{{ stats.false_triggers }} without a bird</a>{% else %}none found{% endif %}{% endcall %}
-  {% call tile('Battery', m.battery_status(battery)) %}{% if battery %}<time data-ago="{{ battery[1] }}">last reading</time>{% else %}from the camera{% endif %}{% endcall %}
+  {% call tile('Battery', m.battery_status(battery)) %}{% if battery %}{{ '%.2f' | format(battery.voltage) }} V, <time data-ago="{{ battery.time }}">last reading</time>{% else %}from the camera{% endif %}{% endcall %}
 </div>
 
 {% if running and firmware %}

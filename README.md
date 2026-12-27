@@ -47,6 +47,9 @@ To delete many at once, choose **Select photos** on the History page. Shift-clic
 
 Star a photo to keep it as a favourite. Favourites are never removed by a bulk delete, only one at a time.
 
+The battery percentage is an estimate from the voltage the camera reports. It reads too low in the cold
+and too high while charging.
+
 ### Species detection
 
 The server identifies birds in the background after each upload, and also checks photos you already have.

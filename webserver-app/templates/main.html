@@ -42,7 +42,7 @@
         <h2 class="card-header h6 mb-0 py-2" id="feeder-title">Feeder</h2>
         <ul class="list-group list-group-flush">
           <li class="list-group-item d-flex justify-content-between"><a href="{{ url_for('birds_page') }}">Species so far</a><strong>{{ species_total }}</strong></li>
-          <li class="list-group-item d-flex justify-content-between">Battery<strong>{{ m.battery_status(battery) }}</strong></li>
+          <li class="list-group-item d-flex justify-content-between">Battery<span>{% if battery %}<span class="text-body-secondary me-2">{{ '%.2f' | format(battery.voltage) }} V</span>{% endif %}<strong>{{ m.battery_status(battery) }}</strong></span></li>
         </ul>
       </section>
     </div>

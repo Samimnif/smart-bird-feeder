@@ -58,5 +58,5 @@
 {% endmacro %}
 
 {% macro battery_status(battery) -%}
-  {% if battery %}{{ '%.2f' | format(battery[0]) }} V{% if battery[0] < 3.5 %} <span class="badge text-bg-danger">Low</span>{% endif %}{% else %}No reading{% endif %}
+  {% if battery %}<i class="bi bi-{{ battery.icon }} {{ 'text-danger' if battery.low }}" aria-hidden="true"></i> {{ battery.percent }}%{% if battery.low %} <span class="badge text-bg-danger fs-6">Low</span>{% endif %}{% else %}No reading{% endif %}
 {%- endmacro %}

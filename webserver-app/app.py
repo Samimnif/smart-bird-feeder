@@ -8,6 +8,7 @@ import datetime
 import uuid
 from sql_database import *
 from detection_worker import DetectionWorker
+import battery
 import camera_firmware
 import gallery
 
@@ -75,7 +76,7 @@ def main_page():
         todays=todays,
         todays_species=sorted(set().union(*map(gallery.species_in, todays))),
         species_total=len(gallery.life_list(photos)),
-        battery=db.get_latest())
+        battery=battery.describe(db.get_latest()))
 
 
 @app.route('/stats')
@@ -87,7 +88,7 @@ def stats_page():
     stats = gallery.build_stats(get_photos(), days)
     stats['charts']['battery'] = db.get_history(days)
     return render_template('stats.html', title="Stats", stats=stats, ranges=gallery.RANGES,
-                           selected=selected, battery=db.get_latest(),
+                           selected=selected, battery=battery.describe(db.get_latest()),
                            firmware=camera_firmware.read_firmware(),
                            running=db.get_camera_firmware())
 
