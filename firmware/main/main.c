@@ -12,6 +12,8 @@
 #include "network.h"
 #include "schedule.h"
 #include "sdkconfig.h"
+#include "settings.h"
+#include "setup.h"
 #include "update.h"
 
 static const char *TAG = "feeder";
@@ -28,6 +30,7 @@ static photo_t queue[QUEUE_SIZE];
 static int queued;
 static int64_t next_report;             // when to contact the server without a visit
 static int64_t no_retry_before;
+static bool wifi_worked;                // at the last contact
 
 static int64_t now_ms(void)
 {
@@ -53,7 +56,8 @@ static bool contact_server(void)
     ESP_LOGI(TAG, "Battery %d mV, %d photos to send", battery, queued);
 
     bool ok = false;
-    if (network_up()) {
+    wifi_worked = network_up();
+    if (wifi_worked) {
         send_t result = queued ? SEND_OK : network_send_battery(battery);
         while (queued && result != SEND_RETRY) {
             result = network_send_photo(&queue[0], battery);
@@ -65,6 +69,10 @@ static bool contact_server(void)
     }
     if (ok) {
         update_confirm();
+        if (!settings.proven) {
+            settings.proven = true;
+            settings_save();
+        }
         if (battery < NO_BATTERY_MV || battery >= UPDATE_BATTERY_MV) {
             update_install();
         }
@@ -83,8 +91,8 @@ static bool contact_server(void)
 
 static void photograph(void)
 {
-    photo_t photos[CONFIG_FEEDER_SHOTS];
-    const int taken = camera_shoot(photos, CONFIG_FEEDER_SHOTS);
+    photo_t photos[MAX_SHOTS];
+    const int taken = camera_shoot(photos, settings.shots);
     for (int i = 0; i < taken; i++) {
         if (queued == QUEUE_SIZE) {
             drop_oldest();
@@ -99,42 +107,64 @@ static void photograph(void)
 static void sleep_if_night(void)
 {
     const int time = network_local_time();
-    if (time < 0 || !is_night(time, CONFIG_FEEDER_NIGHT_START, CONFIG_FEEDER_NIGHT_END)) {
+    if (time < 0 || !is_night(time, settings.night_start, settings.night_end)) {
         return;
     }
     if (queued) {
         contact_server();  // last chance, deep sleep clears the queue
     }
-    board_deep_sleep(seconds_until(time, CONFIG_FEEDER_NIGHT_END));
+    board_deep_sleep(seconds_until(time, settings.night_end));
 }
 
 static int64_t time_until_next_task(void)
 {
     int64_t wait = next_report - now_ms();
     const int time = network_local_time();
-    if (time >= 0 && CONFIG_FEEDER_NIGHT_START != CONFIG_FEEDER_NIGHT_END) {
-        const int64_t night = seconds_until(time, CONFIG_FEEDER_NIGHT_START) * 1000LL;
+    if (time >= 0 && settings.night_start != settings.night_end) {
+        const int64_t night = seconds_until(time, settings.night_start) * 1000LL;
         wait = night < wait ? night : wait;
     }
     return wait > 0 ? wait : 0;
 }
 
+// Take a photo, or open the setup if the button is held
+static void button(wake_t wake)
+{
+    if (wake == WAKE_BUTTON_HELD) {
+        setup_run(NULL);
+    } else if (wake == WAKE_BUTTON) {
+        photograph();
+    }
+}
+
 void app_main(void)
 {
     board_init();
+    settings_load();
     sleep_if_night();  // the timer of the deep sleep can run a little fast
     if (battery_low(board_battery_mv())) {
         board_deep_sleep(LOW_BATTERY_SLEEP_S);
     }
+    const bool setup = board_setup_requested() || !settings.ssid[0];
     network_init();
     if (camera_init() != ESP_OK) {
         ESP_LOGE(TAG, "Camera not found, trying again with the next photo");
     }
-    for (int i = 1; !contact_server() && update_unconfirmed(); i++) {
-        if (i == CONFIRM_ATTEMPTS) {
-            update_undo();
+    if (setup) {
+        setup_run(NULL);
+    }
+    for (int i = 1; !contact_server(); i++) {  // also sets the clock
+        if (update_unconfirmed()) {
+            if (i == CONFIRM_ATTEMPTS) {
+                update_undo();
+            }
+        } else if (settings.proven) {
+            break;  // worked before, so it is only unreachable for now
+        } else if (i == 2) {
+            setup_run(wifi_worked ? "The Wi-Fi works, but the web server did not answer. Check its address."
+                                  : "Could not join the Wi-Fi. Check the name and the password.");
         }
-        board_sleep(30 * 1000, -1);
+        board_sleep(update_unconfirmed() ? 30 * 1000 : 2000, -1);
     }
 
     for (;;) {
@@ -146,15 +176,13 @@ void app_main(void)
             }
             continue;
         }
-
-        ESP_LOGI(TAG, "%s", wake == WAKE_BUTTON ? "Button pressed" : "Movement");
-        photograph();
-        if (board_sleep(CONFIG_FEEDER_COOLDOWN_S * 1000LL, -1) == WAKE_BUTTON) {
+        if (wake == WAKE_PIR) {
+            ESP_LOGI(TAG, "Movement");
             photograph();
         }
+        button(wake);
+        button(board_sleep(CONFIG_FEEDER_COOLDOWN_S * 1000LL, -1));
         // Wait until the sensor is quiet, but photograph a bird that stays again after a minute
-        if (board_sleep(60 * 1000, 0) == WAKE_BUTTON) {
-            photograph();
-        }
+        button(board_sleep(60 * 1000, 0));
     }
 }

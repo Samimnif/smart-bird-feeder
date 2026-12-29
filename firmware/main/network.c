@@ -16,8 +16,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#include "nvs_flash.h"
-#include "sdkconfig.h"
+#include "settings.h"
 #include "update.h"
 
 static const char *TAG = "network";
@@ -31,6 +30,7 @@ static const char *TAG = "network";
 static EventGroupHandle_t events;
 static esp_http_client_handle_t client;
 static esp_timer_handle_t session_timer;
+static bool joining;  // not during setup, which only looks for networks
 static char offered_firmware[FIRMWARE_ID_SIZE];
 
 // Kept in deep sleep. The system clock runs on local time, so no time zone is needed.
@@ -48,7 +48,9 @@ static void end_session(void *arg)
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        if (joining) {
+            esp_wifi_connect();
+        }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(events, CONNECTED);
         xEventGroupSetBits(events, FAILED);
@@ -59,13 +61,6 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 void network_init(void)
 {
-    esp_err_t error = nvs_flash_init();
-    if (error == ESP_ERR_NVS_NO_FREE_PAGES || error == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        error = nvs_flash_init();
-    }
-    ESP_ERROR_CHECK(error);
-
     events = xEventGroupCreate();
     const esp_timer_create_args_t limit = {.callback = end_session, .name = "session"};
     ESP_ERROR_CHECK(esp_timer_create(&limit, &session_timer));
@@ -84,8 +79,8 @@ void network_init(void)
 static bool join_wifi(void)
 {
     wifi_config_t config = {0};
-    strncpy((char *)config.sta.ssid, CONFIG_FEEDER_WIFI_SSID, sizeof(config.sta.ssid));
-    strncpy((char *)config.sta.password, CONFIG_FEEDER_WIFI_PASSWORD, sizeof(config.sta.password));
+    strncpy((char *)config.sta.ssid, settings.ssid, sizeof(config.sta.ssid));
+    strncpy((char *)config.sta.password, settings.password, sizeof(config.sta.password));
     if (access_point_known) {  // skip the scan
         config.sta.bssid_set = true;
         memcpy(config.sta.bssid, bssid, sizeof(bssid));
@@ -95,6 +90,7 @@ static bool join_wifi(void)
     }
 
     xEventGroupClearBits(events, CONNECTED | FAILED);
+    joining = true;
     if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK || esp_wifi_start() != ESP_OK) {
         return false;
     }
@@ -133,6 +129,7 @@ bool network_up(void)
 void network_down(void)
 {
     esp_timer_stop(session_timer);
+    joining = false;
     if (client) {
         esp_http_client_cleanup(client);
         client = NULL;
@@ -161,7 +158,7 @@ static send_t post(const char *path, const char *type, const void *body, size_t 
                    int battery_mv, int64_t age_ms)
 {
     char url[160], number[24];
-    snprintf(url, sizeof(url), "%s%s", CONFIG_FEEDER_SERVER_URL, path);
+    snprintf(url, sizeof(url), "%s%s", settings.server, path);
     if (!client) {  // one connection for all photos
         const esp_http_client_config_t config = {
             .url = url,
@@ -224,8 +221,10 @@ bool network_download_firmware(void)
 {
     esp_timer_stop(session_timer);
     esp_timer_start_once(session_timer, DOWNLOAD_LIMIT_S * 1000000ULL);
+    char url[160];
+    snprintf(url, sizeof(url), "%s/firmware.bin", settings.server);
     const esp_http_client_config_t http = {
-        .url = CONFIG_FEEDER_SERVER_URL "/firmware.bin",
+        .url = url,
         .timeout_ms = 8000,
         .keep_alive_enable = true,
     };

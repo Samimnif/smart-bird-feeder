@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "settings.h"
 
 static const char *TAG = "camera";
 
@@ -108,12 +109,11 @@ esp_err_t camera_init(void)
     sensor->set_hmirror(sensor, 0);
     sensor->set_vflip(sensor, 1);
     sensor->set_saturation(sensor, 3);
-    sensor->set_ae_level(sensor, CONFIG_FEEDER_EXPOSURE);
     expose_for_birds();
 
     const esp_camera_af_config_t focus = {.mode = ESP_CAMERA_AF_MODE_MANUAL, .timeout_ms = 1000};
     if (esp_camera_af_init(sensor, &focus) == ESP_OK) {
-        set_focus(CONFIG_FEEDER_FOCUS);
+        set_focus(settings.focus);
     } else {
         ESP_LOGW(TAG, "Focus is not available");
     }
@@ -152,7 +152,9 @@ int camera_shoot(photo_t *photos, int count)
     }
     const int64_t start = esp_timer_get_time();
     standby(false);
-    set_focus(CONFIG_FEEDER_FOCUS);
+    sensor_t *sensor = esp_camera_sensor_get();
+    sensor->set_ae_level(sensor, settings.exposure);
+    set_focus(settings.focus);
 
     int taken = 0;
     int64_t next = start + CONFIG_FEEDER_SETTLE_MS * 1000LL;

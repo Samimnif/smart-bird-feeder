@@ -6,12 +6,15 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "board";
+
+#define HOLD_US 3000000  // hold the shutter button this long for setup
 
 // AW9523 I/O expander: speaker amplifier on P0_0, SD card power on P1_1 (off when high)
 #define EXPANDER_ADDRESS 0x58
@@ -128,7 +131,11 @@ int board_battery_mv(void)
 static wake_t wake_reason(int pir_level)
 {
     if (gpio_get_level(PIN_SHUTTER) == 0) {
+        const int64_t pressed = esp_timer_get_time();
         while (gpio_get_level(PIN_SHUTTER) == 0) {
+            if (esp_timer_get_time() - pressed > HOLD_US) {
+                return WAKE_BUTTON_HELD;
+            }
             vTaskDelay(pdMS_TO_TICKS(20));
         }
         return WAKE_BUTTON;
@@ -137,6 +144,20 @@ static wake_t wake_reason(int pir_level)
         return WAKE_PIR;
     }
     return WAKE_TIMER;
+}
+
+bool board_setup_requested(void)
+{
+    if (esp_reset_reason() == ESP_RST_DEEPSLEEP || esp_reset_reason() == ESP_RST_SW) {
+        return false;
+    }
+    for (int i = 0; i < 150; i++) {
+        if (gpio_get_level(PIN_SHUTTER) == 0) {
+            return wake_reason(-1) == WAKE_BUTTON_HELD;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    return false;
 }
 
 wake_t board_sleep(int64_t timeout_ms, int pir_level)

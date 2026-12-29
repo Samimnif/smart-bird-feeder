@@ -1,11 +1,15 @@
 menu "Bird feeder"
 
     config FEEDER_WIFI_SSID
-        string "Wi-Fi name"
+        string "Wi-Fi name (optional)"
         default ""
+        help
+            Leave this empty to use the setup on the feeder's screen. What is saved there
+            always comes before the values here. It is also safer, as the firmware file then
+            does not contain your password.
 
     config FEEDER_WIFI_PASSWORD
-        string "Wi-Fi password"
+        string "Wi-Fi password (optional)"
         default ""
 
     config FEEDER_SERVER_URL

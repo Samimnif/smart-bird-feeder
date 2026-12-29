@@ -20,12 +20,16 @@ typedef enum {
     WAKE_TIMER,
     WAKE_PIR,
     WAKE_BUTTON,
+    WAKE_BUTTON_HELD,  // for 3 seconds
 } wake_t;
 
 // Turn off everything the feeder does not use
 void board_init(void);
 
 int board_battery_mv(void);
+
+// After a reset: is the shutter button held within the first seconds?
+bool board_setup_requested(void);
 
 // Light sleep. Memory, camera settings and the clock are kept.
 // Wakes when the PIR sensor reaches pir_level (-1: ignore it), by the shutter button,
