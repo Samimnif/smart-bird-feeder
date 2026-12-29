@@ -22,6 +22,10 @@
 #include "lwip/sockets.h"
 #include "settings.h"
 
+#if !CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#error "Your sdkconfig is from an older version. Delete firmware/sdkconfig and build again."
+#endif
+
 static const char *TAG = "setup";
 
 #define ADDRESS "192.168.4.1"
