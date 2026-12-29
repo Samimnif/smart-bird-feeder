@@ -22,7 +22,7 @@
 #include "lwip/sockets.h"
 #include "settings.h"
 
-#if !CONFIG_ESP_WIFI_SOFTAP_SUPPORT
+#if !CONFIG_ESP_WIFI_SOFTAP_SUPPORT || !CONFIG_ESP_HTTP_CLIENT_ENABLE_HTTPS
 #error "Your sdkconfig is from an older version. Delete firmware/sdkconfig and build again."
 #endif
 
@@ -200,8 +200,9 @@ static const char *read_form(const char *form, settings_t *result)
         strcpy(new.password, password);
     }
     if (!form_text(form, "server", new.server, sizeof(new.server))
-            || strncmp(new.server, "http://", 7) != 0 || strlen(new.server) < 8) {
-        return "The web server address must start with http://";
+            || (strncmp(new.server, "http://", 7) != 0 && strncmp(new.server, "https://", 8) != 0)
+            || strlen(new.server) < 10) {
+        return "The web server address must start with http:// or https://";
     }
     for (size_t end = strlen(new.server); new.server[end - 1] == '/'; end--) {
         new.server[end - 1] = 0;
@@ -345,7 +346,7 @@ static void find_networks(void)
 static void open_network(char *name, size_t name_size, char *password, size_t password_size)
 {
     uint8_t mac[6];
-    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP));
+    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
     snprintf(name, name_size, "Feeder-%02X%02X", mac[4], mac[5]);
     snprintf(password, password_size, "%08lu", (unsigned long)(esp_random() % 100000000));
 

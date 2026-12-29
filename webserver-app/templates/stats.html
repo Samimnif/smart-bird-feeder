@@ -39,15 +39,13 @@
   {% call tile('Species', stats.birds | length) %}{% if stats.new_species %}New: {{ stats.new_species[:3] | join(', ') }}{% if stats.new_species | length > 3 %} and {{ stats.new_species | length - 3 }} more{% endif %}{% else %}identified{% endif %}{% endcall %}
   {% call tile('Busiest hour', stats.peak or '–') %}{{ 'most bird photos' if stats.peak else 'no birds yet' }}{% endcall %}
   {% call tile('False triggers', ((100 * stats.false_triggers / stats.checked) | round | int) ~ '%' if stats.checked else '–') %}{% if stats.false_triggers %}<a href="{{ url_for('history', show='no_bird') }}">{{ stats.false_triggers }} without a bird</a>{% else %}none found{% endif %}{% endcall %}
+  {% if batteries | length == 1 %}
+  {% set battery = batteries[0][1] %}
   {% call tile('Battery', m.battery_status(battery)) %}{% if battery %}{{ '%.2f' | format(battery.voltage) }} V, <time data-ago="{{ battery.time }}">last reading</time>{% else %}from the camera{% endif %}{% endcall %}
+  {% else %}
+  {% call tile('Feeders', batteries | length) %}<a href="{{ url_for('feeders_page') }}">batteries and firmware</a>{% endcall %}
+  {% endif %}
 </div>
-
-{% if running and firmware %}
-<p class="text-body-secondary"><i class="bi bi-cpu me-1" aria-hidden="true"></i>Camera firmware:
-  {% if running == firmware.id %}up to date (version {{ firmware.version }}, built {{ firmware.built }})
-  {% else %}version {{ firmware.version }}, built {{ firmware.built }}, is waiting. The camera installs it the next time it reports in.{% endif %}
-</p>
-{% endif %}
 
 {% if stats.visits %}
 <div class="row g-4 mb-4">
@@ -56,7 +54,7 @@
   {{ panel('heatmap', 'Which birds visit when', wide=true) }}
   {{ panel('timeline', 'Bird photos per ' ~ stats.unit) }}
   {{ panel('weekdays', 'Bird photos by weekday') }}
-  {{ panel('battery', 'Battery voltage', wide=true) }}
+  {% if batteries | length == 1 %}{{ panel('battery', 'Battery voltage', wide=true) }}{% endif %}
 </div>
 
 <h2 class="h4" id="life-title">Life list</h2>

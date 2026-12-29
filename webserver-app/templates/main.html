@@ -10,7 +10,7 @@
         <div class="card-body">
           <h1 class="card-title h3">{{ m.describe(latest) }} <small class="fs-6 align-middle">{{ m.badge(latest) }}</small></h1>
           <p class="card-text text-body-secondary">
-            {% if latest.sightings %}<i lang="la">{{ latest.sightings[0].scientific_name }}</i> · {% endif %}<time data-ago="{{ latest.epoch | int }}">{{ latest.time.strftime('%d %b, %H:%M') }}</time>
+            {% if latest.sightings %}<i lang="la">{{ latest.sightings[0].scientific_name }}</i> · {% endif %}<time data-ago="{{ latest.epoch | int }}">{{ latest.time.strftime('%d %b, %H:%M') }}</time>{% if feeders | length > 1 %} · {{ feeder_names[latest.feeder] }}{% endif %}
           </p>
           <div class="d-flex flex-wrap gap-2">
           <a class="btn btn-primary" href="{{ url_for('photo_page', filename=latest.name) }}">View photo</a>
@@ -42,7 +42,9 @@
         <h2 class="card-header h6 mb-0 py-2" id="feeder-title">Feeder</h2>
         <ul class="list-group list-group-flush">
           <li class="list-group-item d-flex justify-content-between"><a href="{{ url_for('birds_page') }}">Species so far</a><strong>{{ species_total }}</strong></li>
-          <li class="list-group-item d-flex justify-content-between">Battery<span>{% if battery %}<span class="text-body-secondary me-2">{{ '%.2f' | format(battery.voltage) }} V</span>{% endif %}<strong>{{ m.battery_status(battery) }}</strong></span></li>
+          {% for feeder, battery in batteries %}
+          <li class="list-group-item d-flex flex-wrap justify-content-between">{{ 'Battery' if batteries | length == 1 else feeder.name }}<span>{% if battery %}<span class="text-body-secondary me-2">{{ '%.2f' | format(battery.voltage) }} V</span>{% endif %}<strong>{{ m.battery_status(battery) }}</strong></span></li>
+          {% endfor %}
         </ul>
       </section>
     </div>

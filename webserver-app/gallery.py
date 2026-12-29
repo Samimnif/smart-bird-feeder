@@ -37,7 +37,7 @@ def photo_time(folder, name):
     return os.path.getmtime(os.path.join(folder, name))
 
 
-def list_photos(folder, results, favourites=frozenset()):
+def list_photos(folder, results, favourites=frozenset(), feeders=None):
     """All photos, newest first, together with what was found in them."""
     photos = []
     for name in os.listdir(folder):
@@ -56,6 +56,7 @@ def list_photos(folder, results, favourites=frozenset()):
             "sightings": found["sightings"],
             "confirmed": found.get("confirmed", False),
             "favourite": name in favourites,
+            "feeder": (feeders or {}).get(name, 1),
         })
     photos.sort(key=lambda p: (p["epoch"], p["name"]), reverse=True)
     return photos

@@ -50,6 +50,18 @@ Star a photo to keep it as a favourite. Favourites are never removed by a bulk d
 The battery percentage is an estimate from the voltage the camera reports. It reads too low in the cold
 and too high while charging.
 
+### Password
+
+The website asks for a password once on each device, which then stays logged in for a year. It is made up
+at the first start, and shown in the terminal and in `webserver-app/site-password.txt`. To choose your
+own, change that file. Everyone then has to log in again.
+
+### Feeders
+
+The **Feeders** page shows the battery, the last report and the firmware version of each feeder. You can
+also approve new feeders and update their firmware there. With more than one feeder, the menu at the top
+of the other pages chooses which one to show.
+
 ### Species detection
 
 The server identifies birds in the background after each upload, and also checks photos you already have.

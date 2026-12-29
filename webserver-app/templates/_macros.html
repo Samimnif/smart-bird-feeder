@@ -33,7 +33,7 @@
     {{ image(photo, 'card-img-top photo') }}
     <div class="card-body pb-2">
       <h3 class="card-title h6 mb-1"><a class="stretched-link link-body-emphasis text-decoration-none" href="{{ url_for('photo_page', filename=photo.name, **filters) }}">{{ describe(photo) }}</a></h3>
-      <p class="card-text small text-body-secondary mb-0">{{ photo.time.strftime('%d %b %Y, %H:%M') }}</p>
+      <p class="card-text small text-body-secondary mb-0">{{ photo.time.strftime('%d %b %Y, %H:%M') }}{% if feeders | length > 1 and not selected_feeder %}<br><i class="bi bi-camera" aria-hidden="true"></i> {{ feeder_names[photo.feeder] }}{% endif %}</p>
     </div>
     <div class="card-footer bg-transparent border-0 pt-0 pb-3 d-flex align-items-center gap-1">
       <span class="me-auto">{{ badge(photo) }}</span>

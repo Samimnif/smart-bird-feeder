@@ -6,6 +6,10 @@
 #define FIRMWARE_ID_SIZE 17  // start of the build's hash as text
 
 const char *update_running_id(void);
+const char *update_running_version(void);
+
+// The version that had to be undone, or an empty string
+const char *update_failed_id(void);
 
 // A new version has to prove itself by reaching the server. If the feeder restarts
 // before that, the previous version starts again.

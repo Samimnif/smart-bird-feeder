@@ -19,6 +19,11 @@ typedef struct {
 
 extern settings_t settings;
 
+// Who this feeder is, for the server. The key is made up once and proves that a request
+// really comes from this feeder.
+extern char feeder_id[13];
+extern char feeder_key[33];
+
 // Also starts the flash storage that Wi-Fi needs
 void settings_load(void);
 bool settings_save(void);

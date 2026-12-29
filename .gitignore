@@ -5,3 +5,5 @@ webserver-app/battery_data.db
 webserver-app/species.txt
 webserver-app/static/uploads/trash/
 webserver-app/firmware/
+webserver-app/site-password.txt
+webserver-app/session-key

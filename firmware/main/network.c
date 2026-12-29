@@ -7,6 +7,7 @@
 #include <sys/time.h>
 
 #include "esp_attr.h"
+#include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_https_ota.h"
@@ -154,6 +155,23 @@ static esp_err_t on_http(esp_http_client_event_t *event)
     return ESP_OK;
 }
 
+static void identify(esp_http_client_handle_t request)
+{
+    esp_http_client_set_header(request, "X-Feeder-Id", feeder_id);
+    esp_http_client_set_header(request, "X-Feeder-Key", feeder_key);
+    esp_http_client_set_header(request, "X-Firmware-Running", update_running_id());
+    esp_http_client_set_header(request, "X-Firmware-Version", update_running_version());
+    if (update_failed_id()[0]) {
+        esp_http_client_set_header(request, "X-Firmware-Failed", update_failed_id());
+    }
+}
+
+static esp_err_t prepare_download(esp_http_client_handle_t request)
+{
+    identify(request);
+    return ESP_OK;
+}
+
 static send_t post(const char *path, const char *type, const void *body, size_t size,
                    int battery_mv, int64_t age_ms)
 {
@@ -166,6 +184,7 @@ static send_t post(const char *path, const char *type, const void *body, size_t 
             .timeout_ms = 8000,
             .event_handler = on_http,
             .buffer_size_tx = 1024,
+            .crt_bundle_attach = esp_crt_bundle_attach,  // for https addresses
             .keep_alive_enable = true,
         };
         client = esp_http_client_init(&config);
@@ -179,7 +198,7 @@ static send_t post(const char *path, const char *type, const void *body, size_t 
     esp_http_client_set_header(client, "X-Battery-Voltage", number);
     snprintf(number, sizeof(number), "%lld", (long long)age_ms);
     esp_http_client_set_header(client, "X-Photo-Age-Ms", number);
-    esp_http_client_set_header(client, "X-Firmware-Running", update_running_id());
+    identify(client);
     esp_http_client_set_post_field(client, body, size);
     offered_firmware[0] = 0;
 
@@ -226,9 +245,11 @@ bool network_download_firmware(void)
     const esp_http_client_config_t http = {
         .url = url,
         .timeout_ms = 8000,
+        .buffer_size_tx = 1024,
+        .crt_bundle_attach = esp_crt_bundle_attach,
         .keep_alive_enable = true,
     };
-    const esp_https_ota_config_t config = {.http_config = &http};
+    const esp_https_ota_config_t config = {.http_config = &http, .http_client_init_cb = prepare_download};
     const esp_err_t error = esp_https_ota(&config);  // checks the file before using it
     if (error != ESP_OK) {
         ESP_LOGW(TAG, "Firmware download: %s", esp_err_to_name(error));

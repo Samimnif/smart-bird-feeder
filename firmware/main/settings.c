@@ -1,9 +1,12 @@
 #include "settings.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_random.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
@@ -21,6 +24,30 @@ settings_t settings = {
     .exposure = CONFIG_FEEDER_EXPOSURE,
     .shots = CONFIG_FEEDER_SHOTS,
 };
+
+char feeder_id[13];
+char feeder_key[33];
+
+static void load_identity(void)
+{
+    uint8_t mac[6];
+    ESP_ERROR_CHECK(esp_read_mac(mac, ESP_MAC_WIFI_STA));
+    for (int i = 0; i < 6; i++) {
+        snprintf(&feeder_id[2 * i], 3, "%02x", mac[i]);
+    }
+
+    nvs_handle_t nvs;
+    ESP_ERROR_CHECK(nvs_open("feeder", NVS_READWRITE, &nvs));
+    size_t length = sizeof(feeder_key);
+    if (nvs_get_str(nvs, "key", feeder_key, &length) != ESP_OK || length != sizeof(feeder_key)) {
+        for (int i = 0; i < 4; i++) {
+            snprintf(&feeder_key[8 * i], 9, "%08lx", (unsigned long)esp_random());
+        }
+        ESP_ERROR_CHECK(nvs_set_str(nvs, "key", feeder_key));
+        ESP_ERROR_CHECK(nvs_commit(nvs));
+    }
+    nvs_close(nvs);
+}
 
 static void load_number(nvs_handle_t nvs, const char *key, int low, int high, int *value)
 {
@@ -47,6 +74,7 @@ void settings_load(void)
         error = nvs_flash_init();
     }
     ESP_ERROR_CHECK(error);
+    load_identity();
 
     nvs_handle_t nvs;
     if (nvs_open("feeder", NVS_READONLY, &nvs) != ESP_OK) {

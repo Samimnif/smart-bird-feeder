@@ -19,22 +19,32 @@
   <nav class="navbar navbar-expand-md bg-body-tertiary border-bottom" aria-label="Main">
     <div class="container">
       <a class="navbar-brand" href="{{ url_for('main_page') }}"><i class="bi bi-feather me-2" aria-hidden="true"></i>Smart Feeder</a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
+      {% if request.endpoint != 'login' %}<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
-      </button>
-      <div class="collapse navbar-collapse" id="navbar">
+      </button>{% endif %}
+      {% if request.endpoint != 'login' %}<div class="collapse navbar-collapse" id="navbar">
         <ul class="navbar-nav me-auto">
-          {% for endpoint, name, icon in [('main_page', 'Main', 'house'), ('birds_page', 'Birds', 'binoculars'), ('history', 'History', 'clock-history'), ('stats_page', 'Stats', 'graph-up')] %}
+          {% for endpoint, name, icon in [('main_page', 'Main', 'house'), ('birds_page', 'Birds', 'binoculars'), ('history', 'History', 'clock-history'), ('stats_page', 'Stats', 'graph-up'), ('feeders_page', 'Feeders', 'camera')] %}
           {% set active = request.endpoint == endpoint or (request.endpoint, endpoint) == ('species_page', 'birds_page') %}
           <li class="nav-item">
-            <a class="nav-link {{ 'active' if active }}" {% if active %}aria-current="page"{% endif %} href="{{ url_for(endpoint) }}"><i class="bi bi-{{ icon }} me-1" aria-hidden="true"></i>{{ name }}</a>
+            <a class="nav-link {{ 'active' if active }}" {% if active %}aria-current="page"{% endif %} href="{{ url_for(endpoint) }}"><i class="bi bi-{{ icon }} me-1" aria-hidden="true"></i>{{ name }}{% if endpoint == 'feeders_page' and waiting_feeders %} <span class="badge text-bg-warning">{{ waiting_feeders }}<span class="visually-hidden"> waiting for approval</span></span>{% endif %}</a>
           </li>
           {% endfor %}
         </ul>
+        {% if feeders | length > 1 and request.endpoint != 'feeders_page' %}
+        <form method="post" action="{{ url_for('show_feeder') }}" class="my-2 my-md-0 me-md-2" data-autosubmit>
+          <input type="hidden" name="back" value="{{ request.path }}">
+          <select class="form-select" name="feeder" aria-label="Feeder to show">
+            <option value="0">All feeders</option>
+            {% for feeder in feeders %}<option value="{{ feeder.id }}" {% if feeder.id == selected_feeder %}selected{% endif %}>{{ feeder.name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn btn-primary">Show</button></noscript>
+        </form>
+        {% endif %}
         <button type="button" class="btn btn-outline-secondary" id="open-preferences" data-bs-toggle="modal" data-bs-target="#preferences">
           <i class="bi bi-universal-access me-1" aria-hidden="true"></i>Display
         </button>
-      </div>
+      </div>{% endif %}
     </div>
   </nav>
 

@@ -50,23 +50,29 @@ const char *update_running_id(void)
     return id;
 }
 
-// Do not install a version again that had to be undone
-static bool failed_before(const char *offered)
+const char *update_running_version(void)
 {
+    return esp_app_get_description()->version;
+}
+
+const char *update_failed_id(void)
+{
+    static char id[FIRMWARE_ID_SIZE];
     esp_app_desc_t failed;
-    char id[FIRMWARE_ID_SIZE];
     const esp_partition_t *partition = esp_ota_get_last_invalid_partition();
-    if (!partition || esp_ota_get_partition_description(partition, &failed) != ESP_OK) {
-        return false;
+    if (partition && esp_ota_get_partition_description(partition, &failed) == ESP_OK) {
+        to_hex(failed.app_elf_sha256, id);
+    } else {
+        id[0] = 0;
     }
-    to_hex(failed.app_elf_sha256, id);
-    return strcmp(id, offered) == 0;
+    return id;
 }
 
 void update_install(void)
 {
     const char *offered = network_offered_firmware();
-    if (!offered[0] || strcmp(offered, update_running_id()) == 0 || failed_before(offered)) {
+    // Do not install a version again that had to be undone
+    if (!offered[0] || strcmp(offered, update_running_id()) == 0 || strcmp(offered, update_failed_id()) == 0) {
         return;
     }
     ESP_LOGI(TAG, "Installing %s", offered);

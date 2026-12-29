@@ -20,38 +20,25 @@ class VoltageDB:
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
-            cursor.execute('''
-                CREATE TABLE IF NOT EXISTS camera_firmware (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    running TEXT NOT NULL
-                )
-            ''')
+            columns = [row[1] for row in cursor.execute("PRAGMA table_info(battery_voltage)")]
+            if 'feeder' not in columns:
+                cursor.execute("ALTER TABLE battery_voltage ADD COLUMN feeder INTEGER NOT NULL DEFAULT 1")
             conn.commit()
 
-    def set_camera_firmware(self, running: str):
+    def insert_voltage(self, voltage: float, feeder: int = 1):
         with self._connect() as conn:
-            conn.execute("INSERT OR REPLACE INTO camera_firmware VALUES (1, ?)", (running,))
+            conn.execute("INSERT INTO battery_voltage (voltage, feeder) VALUES (?, ?)",
+                         (voltage, feeder))
 
-    def get_camera_firmware(self) -> str:
-        """Identity of the firmware the camera last reported, or None."""
-        with self._connect() as conn:
-            row = conn.execute("SELECT running FROM camera_firmware").fetchone()
-            return row[0] if row else None
-
-    def insert_voltage(self, voltage: float):
-        with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("INSERT INTO battery_voltage (voltage) VALUES (?)", (voltage,))
-            conn.commit()
-
-    def get_latest(self) -> Tuple[float, int]:
+    def get_latest(self, feeder: int) -> Tuple[float, int]:
         """(voltage, unix time) of the newest reading, or None."""
         with self._connect() as conn:
             return conn.execute(
                 "SELECT voltage, CAST(strftime('%s', timestamp) AS INTEGER) FROM battery_voltage "
-                "WHERE voltage < 5 ORDER BY timestamp DESC, id DESC LIMIT 1").fetchone()
+                "WHERE voltage < 5 AND feeder = ? ORDER BY timestamp DESC, id DESC LIMIT 1",
+                (feeder,)).fetchone()
 
-    def get_history(self, days: int = None) -> List[Tuple[int, float]]:
+    def get_history(self, feeder: int, days: int = None) -> List[Tuple[int, float]]:
         """Average voltage per time slot as (unix time, voltage), oldest first."""
         slot = 86400
         if days:
@@ -61,10 +48,10 @@ class VoltageDB:
                 SELECT CAST(strftime('%s', timestamp) AS INTEGER) / ? * ? AS slot,
                        ROUND(AVG(voltage), 3)
                 FROM battery_voltage
-                WHERE voltage < 5 AND timestamp >= datetime('now', ?)
+                WHERE voltage < 5 AND feeder = ? AND timestamp >= datetime('now', ?)
                 GROUP BY slot
                 ORDER BY slot
-            """, (slot, slot, f"-{days or 36500} days")).fetchall()
+            """, (slot, slot, feeder, f"-{days or 36500} days")).fetchall()
 
 
 class DetectionDB:
@@ -130,7 +117,7 @@ class DetectionDB:
     def delete_results(self, filenames: List[str]):
         rows = [(name,) for name in filenames]
         with self._connect() as conn:
-            for table in ("sighting", "photo_result", "correction", "favourite"):
+            for table in ("sighting", "photo_result", "correction", "favourite", "photo_feeder"):
                 conn.executemany(f"DELETE FROM {table} WHERE filename = ?", rows)
 
     def get_favourites(self) -> set:

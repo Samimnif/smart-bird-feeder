@@ -26,7 +26,7 @@
 
   <div class="col-lg-4">
     <h1 class="h3">{{ m.describe(photo) }}</h1>
-    <p class="text-body-secondary"><time datetime="{{ photo.time.isoformat(timespec='seconds') }}">{{ photo.time.strftime('%A %d %B %Y, %H:%M') }}</time></p>
+    <p class="text-body-secondary"><time datetime="{{ photo.time.isoformat(timespec='seconds') }}">{{ photo.time.strftime('%A %d %B %Y, %H:%M') }}</time>{% if feeders | length > 1 %}<br>{{ feeder_names[photo.feeder] }}{% endif %}</p>
     {% if photo.result == 'unsure' %}<p>Someone is at the feeder, but the feeder can't tell who. Do you know?</p>
     {% elif photo.result == 'pending' %}<p>The feeder hasn't looked at this photo yet. Reload in a moment.</p>{% endif %}
 

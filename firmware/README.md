@@ -79,30 +79,30 @@ first contact with the server. Set both hours to the same value to test in the e
 
 ## Update over Wi-Fi
 
-The first installation has to be done over USB. After that, build the new version and copy it to
-the web server (use your own user, address and folder):
+The first installation has to be done over USB. After that, raise the number in `version.txt`, build
+the new version, and upload `build/bird_feeder.bin` on the **Feeders** page of the website:
 
 ```bash
 idf.py build
 ```
 
-```bash
-ssh pi@192.168.68.85 mkdir -p smart-bird-feeder/webserver-app/firmware
-```
-
-```bash
-scp build/bird_feeder.bin pi@192.168.68.85:smart-bird-feeder/webserver-app/firmware/
-```
-
-The feeder installs it the next time it contacts the server: after a visit, with its regular
-battery report (every hour by default), or in the morning. To do it right away, press the shutter
-button by day. The Stats page shows whether the camera is up to date.
+Choose there which feeder gets which version. A feeder installs it the next time it contacts the
+server: after a visit, with its regular battery report (every hour by default), or in the morning.
+To do it right away, press the shutter button by day.
 
 - A new version must reach the server after installing. If it cannot, the feeder returns to the previous version and does not try that file again.
 - Updates wait while the battery is below 3.6 V.
 - What you saved in the setup is kept. Leave the Wi-Fi name and password in `menuconfig` empty:
-  anything entered there becomes part of the firmware file, which everyone who can open the web
-  server can download.
+  anything entered there becomes part of the firmware file.
+
+## More than one feeder
+
+Every feeder identifies itself with its own secret key. A new one appears on the **Feeders** page and
+has to be approved there. It keeps its newest 8 photos until then.
+
+A feeder in another place reaches the web server over the internet. Use an `https://` address for
+that, for example from Cloudflare Tunnel or Tailscale Funnel. With `http://`, others on the way can
+see the photos and the key, and could send the feeder their own firmware.
 
 ## Settings worth trying
 
