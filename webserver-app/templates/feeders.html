@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% macro act(feeder, action, label, style='outline-secondary') %}
+<form method="post" action="{{ url_for('change_feeder', feeder_id=feeder.id) }}"><button class="btn btn-{{ style }} btn-sm" name="action" value="{{ action }}">{{ label }}</button></form>
+{% endmacro %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h2 mb-0">Feeders</h1>
+  <form method="post" action="{{ url_for('logout') }}"><button class="btn btn-link">Log out</button></form>
+</div>
+{% if problem %}<div class="alert alert-danger" role="alert">{{ problem }}</div>{% endif %}
+{% if done %}<div class="alert alert-success" role="status">{{ done }}</div>{% endif %}
+
+{% for feeder in rows if feeder.state == 'pending' %}
+<div class="alert alert-warning">
+  <h2 class="h5">New feeder: {{ feeder.name }}</h2>
+  <p>It wants to send photos. Approve it only if it is yours. Its photos wait until then.</p>
+  <form method="post" action="{{ url_for('change_feeder', feeder_id=feeder.id) }}" class="d-flex flex-wrap gap-2 align-items-end">
+    <div>
+      <label class="form-label mb-1" for="replaces-{{ feeder.id }}">Add it as</label>
+      <select class="form-select" id="replaces-{{ feeder.id }}" name="replaces">
+        <option value="">A new feeder</option>
+        {% for other in rows if other.state == 'approved' %}<option value="{{ other.id }}">{{ other.name }}, with a new board or firmware</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn btn-primary" name="action" value="approve">Approve</button>
+    <button class="btn btn-outline-danger" name="action" value="block">Block</button>
+  </form>
+</div>
+{% endfor %}
+
+<div class="row g-4 mb-4">
+  {% for feeder in rows if feeder.state == 'approved' %}
+  <div class="col-lg-6">
+    <section class="card h-100" aria-label="{{ feeder.name }}">
+      <div class="card-header">
+        <form method="post" action="{{ url_for('change_feeder', feeder_id=feeder.id) }}" class="input-group">
+          <input class="form-control" name="name" value="{{ feeder.name }}" maxlength="40" required aria-label="Name of this feeder">
+          <button class="btn btn-outline-secondary" name="action" value="rename">Rename</button>
+        </form>
+      </div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item d-flex justify-content-between">Last report<span>{% if feeder.last_seen %}<time data-ago="{{ feeder.last_seen }}"></time>{% else %}never{% endif %}</span></li>
+        <li class="list-group-item d-flex justify-content-between">Battery<span>{% if feeder.battery %}{{ '%.2f' | format(feeder.battery.voltage) }} V {% endif %}{{ m.battery_status(feeder.battery) }}</span></li>
+        <li class="list-group-item d-flex justify-content-between">Firmware<span>{{ feeder.version or version_names.get(feeder.running) or ('unknown version' if feeder.running else 'not reported') }}{% if feeder.running %} <code class="small">{{ feeder.running[:7] }}</code>{% endif %}</span></li>
+        {% if feeder.progress %}<li class="list-group-item d-flex justify-content-between gap-3">Update<span class="badge text-bg-{{ feeder.progress[1] }} text-wrap text-end align-self-center">{{ feeder.progress[0] }}</span></li>{% endif %}
+      </ul>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('change_feeder', feeder_id=feeder.id) }}">
+          <label class="form-label mb-1" for="firmware-{{ feeder.id }}">Version it should run</label>
+          <div class="input-group">
+            <select class="form-select" id="firmware-{{ feeder.id }}" name="firmware">
+              <option value="">Keep what it has</option>
+              {% for v in versions %}<option value="{{ v.id }}" {% if v.id == feeder.target %}selected{% endif %}>{{ v.version }} ({{ v.built }})</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary" name="action" value="update">Set</button>
+          </div>
+        </form>
+      </div>
+      {% if feeders | length > 1 %}<div class="card-footer d-flex justify-content-end">{{ act(feeder, 'block', 'Block this feeder', 'outline-danger') }}</div>{% endif %}
+    </section>
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card mb-4" aria-labelledby="versions-title">
+  <h2 class="card-header h6 mb-0 py-2" id="versions-title">Firmware versions</h2>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('add_firmware') }}" enctype="multipart/form-data" class="row g-2 align-items-end">
+      <div class="col-md">
+        <label class="form-label mb-1" for="file">Add a version (<code class="text-break">firmware/build/bird_feeder.bin</code>)</label>
+        <input class="form-control" type="file" id="file" name="file" accept=".bin" required>
+      </div>
+      <div class="col-auto">
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="install" value="1" id="install" checked><label class="form-check-label" for="install">Install on all feeders</label></div>
+      </div>
+      <div class="col-auto"><button class="btn btn-primary">Upload</button></div>
+    </form>
+  </div>
+  {% if versions %}
+  <ul class="list-group list-group-flush">
+    {% for v in versions %}
+    <li class="list-group-item d-flex align-items-center gap-2">
+      <span class="me-auto"><strong>{{ v.version }}</strong> <code class="small">{{ v.id[:7] }}</code><br><span class="small text-body-secondary">Built {{ v.built }}</span></span>
+      <form method="post" action="{{ url_for('delete_firmware', firmware_id=v.id) }}"><button class="btn btn-outline-danger btn-sm" aria-label="Delete version {{ v.version }}, built {{ v.built }}"><i class="bi bi-trash" aria-hidden="true"></i></button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+
+{% for feeder in rows if feeder.state == 'blocked' %}
+<div class="d-flex align-items-center gap-3 mb-2"><span class="text-body-secondary">{{ feeder.name }} is blocked and cannot send anything.</span>{{ act(feeder, 'unblock', 'Unblock') }}</div>
+{% endfor %}
+{% endblock %}

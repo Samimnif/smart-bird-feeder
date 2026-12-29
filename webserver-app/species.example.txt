@@ -1,0 +1,11 @@
+# Copy this file to species.txt and list the birds that occur in your area.
+# Only listed birds will then be reported, which avoids far-away lookalikes.
+#
+# One bird per line, using the common or the scientific name as written in
+# models/inat_bird_labels.txt. Blank lines and lines starting with # are ignored.
+# Restart the server after editing; existing photos are then re-checked.
+#
+# These are only examples, not a list for any particular region.
+Blue Jay
+Black-capped Chickadee
+Northern Cardinal

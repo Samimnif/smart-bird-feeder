@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block content %}
+<h1 class="visually-hidden">Not found</h1>
+{{ m.empty('Page not found', "The page or photo doesn't exist, or was deleted.") }}
+<p class="text-center"><a class="btn btn-primary" href="{{ url_for('history') }}">See all photos</a></p>
+{% endblock %}

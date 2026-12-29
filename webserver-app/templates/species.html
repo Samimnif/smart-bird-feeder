@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block content %}
+<nav aria-label="Breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('birds_page') }}">Birds</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ bird.species }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7"><a href="{{ url_for('photo_page', filename=photos[0].name, species=bird.species) }}">{{ m.image(photos[0], 'img-fluid rounded w-100', lazy=false) }}</a></div>
+  <div class="col-lg-5">
+    <h1 class="h2 mb-0">{{ bird.species }}</h1>
+    <p class="text-body-secondary"><i lang="la">{{ bird.scientific_name }}</i></p>
+    <ul class="list-group mb-3">
+      {% for label, value in [('Photos', bird.photos), ('Days seen', days_seen), ('Busiest hour', stats.peak), ('First seen', bird.first.strftime('%d %b %Y')), ('Last seen', bird.last.strftime('%d %b %Y'))] %}
+      <li class="list-group-item d-flex justify-content-between">{{ label }}<strong>{{ value }}</strong></li>
+      {% endfor %}
+    </ul>
+    <a class="btn btn-primary" href="{{ url_for('history', species=bird.species) }}">All photos</a>
+    <a class="btn btn-outline-secondary" href="https://en.wikipedia.org/wiki/{{ bird.scientific_name | replace(' ', '_') }}" rel="noreferrer">Wikipedia <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  {% for id, title in [('hours', 'Photos by hour of the day'), ('timeline', 'Photos per ' ~ stats.unit)] %}
+  <div class="col-lg-6">
+    <section class="card h-100" aria-labelledby="{{ id }}-title">
+      <h2 class="card-header h6 mb-0 py-2" id="{{ id }}-title">{{ title }}</h2>
+      <div class="card-body" data-chart="{{ id }}"></div>
+    </section>
+  </div>
+  {% endfor %}
+</div>
+
+{% if photos | length > 1 %}
+<h2 class="h4">Best photos</h2>
+<p class="text-body-secondary">Your favourites first, then the clearest matches.</p>
+{% call m.grid() %}{% for photo in photos[1:] %}{{ m.card(photo, {'species': bird.species}) }}{% endfor %}{% endcall %}
+{% endif %}
+
+<script type="application/json" id="chart-data">{{ stats.charts | tojson }}</script>
+<script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+{% endblock %}

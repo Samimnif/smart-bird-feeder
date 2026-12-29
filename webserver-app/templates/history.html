@@ -1,75 +1,59 @@
 {% extends "base.html" %}
+{% import "_macros.html" as m with context %}
 {% block content %}
-<h1 class="display-4">Capture History</h1>
-<p class="lead">All Captured Photos</p>
+<h1 class="h2 mb-3">Capture history</h1>
 
-<div class="mb-3">
-  <button class="btn btn-outline-danger" onclick="toggleDeleteButtons()">Edit</button>
+<form method="get" class="row g-2 align-items-end mb-4" data-autosubmit>
+  <div class="col-sm-6 col-md-4 col-lg-3">
+    <label class="form-label mb-1" for="species">Species</label>
+    <select class="form-select" name="species" id="species">
+      <option value="">All species</option>
+      {% for name in species_list %}<option {% if name == filters.species %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-sm-6 col-md-4 col-lg-3">
+    <label class="form-label mb-1" for="show">Show</label>
+    <select class="form-select" name="show" id="show">
+      <option value="">All photos</option>
+      {% for value, (name, _) in show_filters.items() %}<option value="{{ value }}" {% if value == filters.show %}selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><div class="col-auto"><button class="btn btn-primary">Apply</button></div></noscript>
+  {% if filters %}<div class="col-auto"><a class="btn btn-link px-0" href="{{ url_for('history') }}">Clear filters</a></div>{% endif %}
+  <div class="col-12 col-md-auto ms-md-auto d-flex flex-wrap align-items-center gap-2 gap-md-3">
+    <span class="text-body-secondary"><span data-photo-count>{{ count }}</span> photo{{ '' if count == 1 else 's' }}</span>
+    {% if deletable %}<button type="button" class="btn btn-outline-secondary" id="start-selecting"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Select photos</button>{% endif %}
+  </div>
+</form>
+
+{% if photos %}
+{% call m.grid('gallery') %}{% for photo in photos %}{{ m.card(photo, filters, selectable=true) }}{% endfor %}{% endcall %}
+{% else %}
+{{ m.empty('No photos here', 'Nothing matches these filters.' if filters else 'Photos appear here once your camera sends one.') }}
+{% endif %}
+
+{% if deletable %}
+<div class="card shadow sticky-bottom mb-3" id="select-bar" role="region" aria-label="Selected photos" hidden>
+  <div class="card-body d-flex flex-wrap align-items-center gap-2 py-2">
+    <strong class="me-auto" role="status" id="selected-count">None selected</strong>
+    <button type="button" class="btn btn-outline-secondary" id="select-page">Select page</button>
+    {% if total_pages > 1 %}<button type="button" class="btn btn-outline-secondary" id="select-all">Select all <span data-deletable-count>{{ deletable }}</span></button>{% endif %}
+    <button type="button" class="btn btn-danger" id="delete-selected" disabled><i class="bi bi-trash" aria-hidden="true"></i> Delete</button>
+    <button type="button" class="btn btn-link" id="stop-selecting">Cancel</button>
+  </div>
 </div>
+{% endif %}
 
-<nav aria-label="...">
-  <ul class="pagination">
-    <li class="page-item {% if page == 1 %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page-1) }}">Previous</a>
-    </li>
-    {% for i in range(1, total+1)%}
-    <li class="page-item {% if i == page %}active{% endif %}"><a class="page-link"
-        href="{{ url_for('history', page=i) }}">{{ i }}</a></li>
+{% if total_pages > 1 %}
+<nav class="pages" aria-label="Pages">
+  <ul class="pagination justify-content-center flex-wrap">
+    <li class="page-item {{ 'disabled' if page == 1 }}"><a class="page-link" {% if page > 1 %}rel="prev" href="{{ url_for('history', page=page-1, **filters) }}"{% endif %}>Previous</a></li>
+    {% for number in page_links %}
+    {% if not loop.first and number > loop.previtem + 1 %}<li class="page-item disabled"><span class="page-link" aria-hidden="true">…</span></li>{% endif %}
+    <li class="page-item {{ 'active' if number == page }}"><a class="page-link" href="{{ url_for('history', page=number, **filters) }}" aria-label="Page {{ number }}" {% if number == page %}aria-current="page"{% endif %}>{{ number }}</a></li>
     {% endfor %}
-    <li class="page-item {% if not has_next %} disabled {% endif %}">
-      <a class="page-link" href="{{ url_for('history', page=page+1) }}">Next</a>
-    </li>
+    <li class="page-item {{ 'disabled' if page == total_pages }}"><a class="page-link" {% if page < total_pages %}rel="next" href="{{ url_for('history', page=page+1, **filters) }}"{% endif %}>Next</a></li>
   </ul>
 </nav>
-
-<div class="row" id="image-grid">
-  {% for file in files %}
-  <div class="col-md-4" id="card-{{ file.name }}">
-    <div class="card text-bg-light mb-3" style="max-width: 50rem;">
-      <img src="{{ url_for('static', filename='uploads/' + file.name) }}" class="card-img">
-      <div class="card-img-overlay "><!-- d-flex flex-column justify-content-end -->
-        <h5 class="card-title">Captured: {{ file.timestamp }}</h5>
-        <button class="btn btn-danger btn-sm mt-2 delete-btn d-none"
-          onclick="deleteImage('{{ file.name }}')">Delete</button>
-      </div>
-    </div>
-  </div>
-  {% endfor %}
-</div>
-
-<!-- <div class="d-flex justify-content-center mt-4">
-  {% if has_next %}
-  <a href="{{ url_for('history', page=page+1) }}" class="btn btn-primary">Next Page</a>
-  {% endif %}
-  {% if page > 1 %}
-  <a href="{{ url_for('history', page=page-1) }}" class="btn btn-secondary ms-2">Previous Page</a>
-  {% endif %}
-</div> -->
-
-<script>
-  function toggleDeleteButtons() {
-    const buttons = document.querySelectorAll('.delete-btn');
-    buttons.forEach(btn => {
-      btn.classList.toggle('d-none');
-    });
-  }
-
-
-  function deleteImage(filename) {
-    fetch(`/delete/${filename}`, {
-      method: 'DELETE'
-    })
-      .then(response => response.json())
-      .then(data => {
-        if (data.success) {
-          document.getElementById(`card-${filename}`).remove();
-        } else {
-          alert("Failed to delete: " + data.error);
-        }
-      })
-      .catch(err => {
-        alert("An error occurred: " + err);
-      });
-  }
-</script>
+{% endif %}
 {% endblock %}

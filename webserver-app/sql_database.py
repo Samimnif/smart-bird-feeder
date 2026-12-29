@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 from typing import List, Tuple
 
 class VoltageDB:
@@ -19,28 +20,143 @@ class VoltageDB:
                     timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
                 )
             ''')
+            columns = [row[1] for row in cursor.execute("PRAGMA table_info(battery_voltage)")]
+            if 'feeder' not in columns:
+                cursor.execute("ALTER TABLE battery_voltage ADD COLUMN feeder INTEGER NOT NULL DEFAULT 1")
             conn.commit()
 
-    def insert_voltage(self, voltage: float):
+    def insert_voltage(self, voltage: float, feeder: int = 1):
         with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("INSERT INTO battery_voltage (voltage) VALUES (?)", (voltage,))
-            conn.commit()
+            conn.execute("INSERT INTO battery_voltage (voltage, feeder) VALUES (?, ?)",
+                         (voltage, feeder))
 
-    def get_voltages_last_24_hours(self) -> List[Tuple[float, str]]:
+    def get_latest(self, feeder: int) -> Tuple[float, int]:
+        """(voltage, unix time) of the newest reading, or None."""
         with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT voltage, timestamp FROM battery_voltage WHERE timestamp >= datetime('now', '-1 day') AND voltage < 5")
-            return cursor.fetchall()
+            return conn.execute(
+                "SELECT voltage, CAST(strftime('%s', timestamp) AS INTEGER) FROM battery_voltage "
+                "WHERE voltage < 5 AND feeder = ? ORDER BY timestamp DESC, id DESC LIMIT 1",
+                (feeder,)).fetchone()
 
-    def get_voltages_last_7_days(self) -> List[Tuple[float, str]]:
+    def get_history(self, feeder: int, days: int = None) -> List[Tuple[int, float]]:
+        """Average voltage per time slot as (unix time, voltage), oldest first."""
+        slot = 86400
+        if days:
+            slot = {1: 900, 7: 3600}.get(days, 6 * 3600)
         with self._connect() as conn:
-            cursor = conn.cursor()
-            cursor.execute("""
-            SELECT AVG(voltage) as avg_voltage, DATE(timestamp) as day
-            FROM battery_voltage
-            WHERE timestamp >= datetime('now', '-7 days')
-            GROUP BY day
-            ORDER BY day
-            """)
-            return cursor.fetchall()
+            return conn.execute("""
+                SELECT CAST(strftime('%s', timestamp) AS INTEGER) / ? * ? AS slot,
+                       ROUND(AVG(voltage), 3)
+                FROM battery_voltage
+                WHERE voltage < 5 AND feeder = ? AND timestamp >= datetime('now', ?)
+                GROUP BY slot
+                ORDER BY slot
+            """, (slot, slot, feeder, f"-{days or 36500} days")).fetchall()
+
+
+class DetectionDB:
+    """Stores what was found in each photo and every bird seen in it."""
+
+    def __init__(self, db_path="battery_data.db"):
+        self.db_path = db_path
+        with self._connect() as conn:
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS photo_result (
+                    filename TEXT PRIMARY KEY,
+                    captured_at DATETIME NOT NULL,
+                    result TEXT NOT NULL,
+                    version TEXT NOT NULL
+                )
+            ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS sighting (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    filename TEXT NOT NULL,
+                    species TEXT NOT NULL,
+                    scientific_name TEXT NOT NULL,
+                    confidence REAL NOT NULL
+                )
+            ''')
+            # What a person said is in the photo; an empty species means no bird.
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS correction (
+                    filename TEXT PRIMARY KEY,
+                    species TEXT NOT NULL,
+                    scientific_name TEXT NOT NULL
+                )
+            ''')
+            conn.execute("CREATE TABLE IF NOT EXISTS favourite (filename TEXT PRIMARY KEY)")
+            conn.execute("CREATE INDEX IF NOT EXISTS sighting_filename ON sighting (filename)")
+
+    @contextmanager
+    def _connect(self):
+        conn = sqlite3.connect(self.db_path, timeout=10)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    def analyzed_filenames(self, version: str) -> set:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT filename FROM photo_result WHERE version = ?", (version,))
+            return {row[0] for row in rows}
+
+    def save_result(self, filename: str, captured_at: str, result: str, version: str,
+                    sightings: List[dict]):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM sighting WHERE filename = ?", (filename,))
+            conn.execute("INSERT OR REPLACE INTO photo_result VALUES (?, ?, ?, ?)",
+                         (filename, captured_at, result, version))
+            conn.executemany(
+                "INSERT INTO sighting (filename, species, scientific_name, confidence) "
+                "VALUES (?, ?, ?, ?)",
+                [(filename, s["species"], s["scientific_name"], s["confidence"])
+                 for s in sightings])
+
+    def delete_results(self, filenames: List[str]):
+        rows = [(name,) for name in filenames]
+        with self._connect() as conn:
+            for table in ("sighting", "photo_result", "correction", "favourite", "photo_feeder"):
+                conn.executemany(f"DELETE FROM {table} WHERE filename = ?", rows)
+
+    def get_favourites(self) -> set:
+        with self._connect() as conn:
+            return {row[0] for row in conn.execute("SELECT filename FROM favourite")}
+
+    def set_favourite(self, filename: str, on: bool):
+        with self._connect() as conn:
+            conn.execute("INSERT OR IGNORE INTO favourite VALUES (?)" if on
+                         else "DELETE FROM favourite WHERE filename = ?", (filename,))
+
+    def save_correction(self, filename: str, species: str, scientific_name: str):
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO correction VALUES (?, ?, ?)",
+                         (filename, species, scientific_name))
+
+    def delete_correction(self, filename: str):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM correction WHERE filename = ?", (filename,))
+
+    def get_results(self) -> dict:
+        """filename -> {'result': ..., 'sightings': [{'species', 'confidence'}, ...]}
+
+        Corrections made by a person replace what the models found."""
+        with self._connect() as conn:
+            results = {
+                filename: {"result": result, "sightings": []}
+                for filename, result in conn.execute("SELECT filename, result FROM photo_result")}
+            for filename, species, scientific_name, confidence in conn.execute(
+                    "SELECT filename, species, scientific_name, confidence FROM sighting "
+                    "ORDER BY confidence DESC"):
+                results[filename]["sightings"].append({
+                    "species": species, "scientific_name": scientific_name,
+                    "confidence": confidence})
+            for filename, species, scientific_name in conn.execute(
+                    "SELECT filename, species, scientific_name FROM correction"):
+                results[filename] = {
+                    "result": "bird" if species else "no_bird",
+                    "confirmed": True,
+                    "sightings": [{"species": species, "scientific_name": scientific_name,
+                                   "confidence": 1.0}] if species else []}
+            return results

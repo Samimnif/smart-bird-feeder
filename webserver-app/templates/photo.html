@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m with context %}
+{% block content %}
+{% set next = older or newer %}
+<nav aria-label="Breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('history', **filters) }}">History</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Photo {{ position }} of {{ count }}{% if filters %} (filtered){% endif %}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <article class="card" data-photo="{{ photo.name }}" data-after-delete="{{ url_for('photo_page', filename=next.name, **filters) if next else url_for('history') }}">
+      {{ m.image(photo, 'card-img-top', lazy=false) }}
+      <div class="card-body d-flex flex-wrap gap-2">
+        <a class="btn btn-outline-secondary {{ 'disabled' if not newer }}" {% if newer %}id="newer" rel="prev" href="{{ url_for('photo_page', filename=newer.name, **filters) }}"{% else %}aria-disabled="true"{% endif %}><i class="bi bi-chevron-left" aria-hidden="true"></i> Newer</a>
+        <a class="btn btn-outline-secondary {{ 'disabled' if not older }}" {% if older %}id="older" rel="next" href="{{ url_for('photo_page', filename=older.name, **filters) }}"{% else %}aria-disabled="true"{% endif %}>Older <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+        <span class="ms-auto"></span>
+        {{ m.star(photo, text=true) }}
+        <button type="button" class="btn btn-outline-danger" id="delete-photo" data-delete="{{ photo.name }}"><i class="bi bi-trash" aria-hidden="true"></i> Delete</button>
+      </div>
+      <div class="card-footer small text-body-secondary shortcuts">Keyboard: <kbd>←</kbd> newer, <kbd>→</kbd> older, <kbd>Delete</kbd> removes the photo.</div>
+    </article>
+  </div>
+
+  <div class="col-lg-4">
+    <h1 class="h3">{{ m.describe(photo) }}</h1>
+    <p class="text-body-secondary"><time datetime="{{ photo.time.isoformat(timespec='seconds') }}">{{ photo.time.strftime('%A %d %B %Y, %H:%M') }}</time>{% if feeders | length > 1 %}<br>{{ feeder_names[photo.feeder] }}{% endif %}</p>
+    {% if photo.result == 'unsure' %}<p>Someone is at the feeder, but the feeder can't tell who. Do you know?</p>
+    {% elif photo.result == 'pending' %}<p>The feeder hasn't looked at this photo yet. Reload in a moment.</p>{% endif %}
+
+    {% if photo.sightings %}
+    <ul class="list-group mb-4 sightings">
+      {% for bird in photo.sightings %}
+      <li class="list-group-item">
+        <div class="d-flex justify-content-between"><strong>{{ bird.species }}</strong>{% if photo.confirmed %}<span class="badge text-bg-primary align-self-center">Named by you</span>{% else %}<span>{{ (bird.confidence * 100) | round | int }}%</span>{% endif %}</div>
+        <i class="text-body-secondary" lang="la">{{ bird.scientific_name }}</i>
+        {% if not photo.confirmed %}<div class="progress my-2" style="height: .5rem" aria-hidden="true"><div class="progress-bar" style="width: {{ (bird.confidence * 100) | round }}%"></div></div>{% endif %}
+        {% if photo.result == 'bird' %}<div><a href="{{ url_for('species_page', species=bird.species) }}">About this bird</a></div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if species_names %}
+    {% set identify_url = url_for('identify', filename=photo.name, **filters) %}
+    <section class="card" aria-labelledby="identify-title">
+      <h2 class="card-header h6 mb-0 py-2" id="identify-title">{{ 'Change the name' if photo.result == 'bird' else 'Who is this?' }}</h2>
+      <div class="card-body">
+        {% if regulars %}
+        <form method="post" action="{{ identify_url }}" class="d-flex flex-wrap gap-2 mb-3" aria-label="Regular visitors">
+          {% for name in regulars %}<button class="btn btn-outline-secondary btn-sm" name="regular" value="{{ name }}">{{ name }}</button>{% endfor %}
+        </form>
+        {% endif %}
+        <form method="post" action="{{ identify_url }}">
+          <label class="form-label" for="species-input">{{ 'Another species' if regulars else 'Species' }}</label>
+          <div class="input-group has-validation mb-3">
+            <input class="form-control {{ 'is-invalid' if problem }}" id="species-input" name="species" list="species-names" autocomplete="off" placeholder="Start typing a name"
+              {% if problem %}value="{{ problem | trim }}" aria-invalid="true" aria-describedby="species-problem" autofocus{% endif %}>
+            <button class="btn btn-primary" name="action" value="save">Save</button>
+            {% if problem %}<div id="species-problem" class="invalid-feedback">{{ 'Choose a name from the list, for example House Sparrow.' if problem | trim else 'Type or choose a species first.' }}</div>{% endif %}
+          </div>
+          <button class="btn btn-outline-secondary btn-sm" name="action" value="no_bird">No bird here</button>
+          {% if photo.confirmed %}<button class="btn btn-link btn-sm" name="action" value="reset">Use the automatic result</button>{% endif %}
+          <datalist id="species-names">{% for name in species_names %}<option>{{ name }}</option>{% endfor %}</datalist>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
