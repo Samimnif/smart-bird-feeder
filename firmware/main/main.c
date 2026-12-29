@@ -46,7 +46,7 @@ static void drop_oldest(void)
 
 static bool battery_low(int mv)
 {
-    return mv > NO_BATTERY_MV && mv < CONFIG_FEEDER_LOW_BATTERY_MV;
+    return mv > NO_BATTERY_MV && mv < CONFIG_FEEDER_LOW_BATTERY_MV && !board_on_computer();
 }
 
 // Send waiting photos, or just the battery voltage if there are none
@@ -142,10 +142,10 @@ void app_main(void)
     board_init();
     settings_load();
     sleep_if_night();  // the timer of the deep sleep can run a little fast
-    if (battery_low(board_battery_mv())) {
+    const bool setup = board_setup_requested() || !settings.ssid[0];
+    if (!setup && battery_low(board_battery_mv())) {
         board_deep_sleep(LOW_BATTERY_SLEEP_S);
     }
-    const bool setup = board_setup_requested() || !settings.ssid[0];
     network_init();
     if (camera_init() != ESP_OK) {
         ESP_LOGE(TAG, "Camera not found, trying again with the next photo");

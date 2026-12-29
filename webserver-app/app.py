@@ -343,7 +343,9 @@ def upload_gif():
     return jsonify({"message": "File uploaded successfully!", "file_name": file_name}), 200
 
 if __name__ == '__main__':
-    DEBUG = True
+    # Debug mode lets visitors run code on this computer. Use it for development only:
+    # FEEDER_DEBUG=1 python app.py
+    DEBUG = os.environ.get('FEEDER_DEBUG') == '1'
     empty_trash()
     # In debug mode Flask runs this file twice; only the second process serves requests.
     if not DEBUG or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':

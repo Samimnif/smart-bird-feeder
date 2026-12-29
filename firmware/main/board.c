@@ -1,5 +1,6 @@
 #include "board.h"
 
+#include "driver/usb_serial_jtag.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
@@ -126,6 +127,11 @@ int board_battery_mv(void)
         adc_oneshot_del_unit(adc);
     }
     return count ? 2 * total / count : 0;
+}
+
+bool board_on_computer(void)
+{
+    return usb_serial_jtag_is_connected();
 }
 
 static wake_t wake_reason(int pir_level)

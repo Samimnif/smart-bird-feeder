@@ -28,6 +28,9 @@ void board_init(void);
 
 int board_battery_mv(void);
 
+// Connected to a computer (a plain charger cannot be told apart from no USB)
+bool board_on_computer(void);
+
 // After a reset: is the shutter button held within the first seconds?
 bool board_setup_requested(void);
 
