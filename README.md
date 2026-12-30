@@ -8,18 +8,31 @@
 |Adafruit MEMENTO|       |
 |   PIR Sensor      |       |
 
-Here are some snapshots of the current webserver
+Here are some snapshots of the current webserver. They show demo data: the visits and numbers are made
+up, and the same photo stands in for several species.
 
 ### Home Page
-![Home Page](/zreadme/Screenshot%202024-10-20%20001534.png)
+![Home page with the latest photo, today's birds and the batteries](/zreadme/home.png)
+
+### Birds Page
+![Birds page with every species seen so far](/zreadme/birds.png)
+![Page of one species with its visiting hours and best photos](/zreadme/species.png)
 
 ### History Page
-![History page](/zreadme/Screenshot%202024-10-20%20001619.png)
-![Demo History page](/zreadme/History.png)
+![History page with filters and all photos](/zreadme/history-page.png)
 
 ### Stats Page
-![stats page](/zreadme/stats-sc.png)
-![Demo stats page](/zreadme/stats.png)
+![Stats page with charts of bird visits](/zreadme/stats-page.png)
+
+### Feeders Page
+![Feeders page with battery, last report and firmware of two feeders](/zreadme/feeders.png)
+
+### Login Page
+![Login page asking for the site password](/zreadme/login.png)
+
+### Dark mode and phone
+![Home page in dark mode](/zreadme/home-dark.png)
+![Home page on a phone](/zreadme/home-phone.png)
 
 ## Camera firmware
 
